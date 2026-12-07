@@ -1,6 +1,6 @@
 # OpenBot Token Monitor
 
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/I2M22BZHF5)
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/jaybuild)
 
 A local, single-file dashboard for [OpenBot](https://openbot.run) on macOS:
 see what is spending tokens, which background processes are running, what
@@ -96,8 +96,10 @@ time; it is rebuilt on the next run (process history resets).
 
 ## Support
 
-If the monitor saved you tokens, [buy me a coffee](https://ko-fi.com/I2M22BZHF5) — it keeps the features coming.
+If the monitor saved you tokens, [buy me a coffee](https://ko-fi.com/jaybuild) — it keeps the features coming.
 
 ## License
 
 MIT — see [LICENSE](LICENSE). Not affiliated with OpenBot; a community tool.
+
+[![Support JayBuild on Ko-fi](assets/kofi-banner.jpg)](https://ko-fi.com/jaybuild)
