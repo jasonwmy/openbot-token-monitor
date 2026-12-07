@@ -18,7 +18,7 @@ and never renders key values.
 
 | Tab | Shows |
 |---|---|
-| **Monitor** | token spend per agent (24 h / last hour), running local processes with PID, uptime, port, kill button — grouped into apps making model calls, agent bots running now (labeled with the agent's name), and idle servers — plus recently-stopped apps with retry, agents, active routines, apps that call models (providers, key names, last call, last run duration), recent routine runs |
+| **Monitor** | token spend per agent (24 h / last hour), running processes with PID, uptime, port, kill button — only active work is listed (apps making model calls, agent bots running now labeled with the agent's name) — plus recently-stopped apps with retry, agents, active routines, apps that call models (providers, key names, last call, last run duration), recent routine runs |
 | **Files & folders** | every folder/file under your watched roots with created-date, size and size-of-folder rollups; `.command` launchers with a Run button; Open buttons that only work inside watch roots |
 | **Keys & skills** | saved API-key names grouped across agent vaults (values are never read or shown), where each copy lives, delete per copy; custom model providers; local skills with their descriptions |
 

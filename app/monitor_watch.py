@@ -340,6 +340,7 @@ def collect():
             p["app"] = p["agent"]
     hist = reconcile(procs, apps)
     spending = sum(1 for p in procs if p["spends"])
+    bots = sum(1 for p in procs if p.get("agent"))
     watch_next = None
     rows = q("""SELECT t.next_run_at FROM projection_routine_triggers t
                 JOIN projection_agent_routines r ON r.routine_id = t.routine_id
@@ -366,9 +367,9 @@ def collect():
     for p in procs:
         if p["port"] and p["app"] in APPS:
             pass
-    if procs:
-        alerts.append({"level": "info", "text": f"{len(procs)} local process(es) running "
-                      f"({spending} with recent model calls, {len(procs)-spending} idle)"})
+    if spending or bots:
+        alerts.append({"level": "info", "text": f"{spending} app(s) making model calls · "
+                      f"{bots} agent bot(s) running now"})
 
     return {"generated": time.strftime("%Y-%m-%d %H:%M") + " " + tz_label(),
             "agents": agents, "routines": routines, "runs": runs,
@@ -1015,7 +1016,6 @@ def render(d, interactive=False):
     procs = d["procs"]
     n_spend = sum(1 for p in procs if p["spends"])
     n_bots = sum(1 for p in procs if p.get("agent") and not p["spends"])
-    n_idle = len(procs) - n_spend - n_bots
     calls_total = sum(a["calls"] for a in d["apps"])
     last_call = min((a["last_call_min"] for a in d["apps"] if a["last_call_min"] is not None), default=None)
     nxt = min((r for r in d["routines"] if r.get("next_run_at")),
@@ -1039,8 +1039,8 @@ def render(d, interactive=False):
             f"{tot_day:,} exact · {sum(1 for a in agents if a['tok_day']>0)} active agents"),
         kpi("warn" if tot_hour > 0 else "", "Tokens · last hour", tok(tot_hour),
             "M" if tot_hour >= 1e6 else "k", f"{tot_hour:,} exact · {burning} agents burning"),
-        kpi("okk", "Processes running", str(len(procs)), "",
-            f"{n_spend} with model calls · {n_idle} idle servers"),
+        kpi("okk" if n_spend + n_bots else "", "Processes active", str(n_spend + n_bots), "",
+            f"{n_spend} making model calls · {n_bots} agent bots · {len(procs)} total on Mac"),
         kpi("", "Model calls · apps", str(calls_total), "",
             f"last call {last_call} min ago" if last_call is not None else "no calls logged"),
         kpi5,
@@ -1093,7 +1093,6 @@ def render(d, interactive=False):
 
     spend_rows = "".join(proc_row(p) for p in procs if p["spends"])
     bot_rows = "".join(proc_row(p) for p in procs if p.get("agent") and not p["spends"])
-    idle_rows = "".join(proc_row(p) for p in procs if not p["spends"] and not p.get("agent"))
     empty = '<tr><td colspan="7" class="dimtxt">None.</td></tr>'
 
     # ---- recently stopped + retryable apps
@@ -1231,17 +1230,14 @@ def render(d, interactive=False):
   <section><h2><span class="hicon p">→</span> Next up · routine schedule <span class="count">next 5 of {len(d['routines'])}</span></h2>
     <div class="body nextup">{nu_html}</div></section>
 </div>
-<section><h2><span class="hicon g">⚙</span> Local processes <span class="count">{n_spend} with model calls · {n_bots} agent bots · {n_idle} idle servers</span></h2>
+<section><h2><span class="hicon g">⚙</span> Local processes <span class="count">{n_spend} with model calls · {n_bots} agent bots</span></h2>
 <div class="sec-scroll">
 <div class="grouphead">Making model calls (last 60 min)</div>
 <table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Uptime</th><th class="num">CPU</th><th>Port</th><th>Action</th></tr></thead>
 <tbody>{spend_rows or empty}</tbody></table>
 <div class="grouphead">Agent bots running now</div>
 <table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Uptime</th><th class="num">CPU</th><th>Port</th><th>Action</th></tr></thead>
-<tbody>{bot_rows or empty}</tbody></table>
-<div class="grouphead">Idle local servers (no model calls)</div>
-<table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Uptime</th><th class="num">CPU</th><th>Port</th><th>Action</th></tr></thead>
-<tbody>{idle_rows or empty}</tbody></table></div></section>
+<tbody>{bot_rows or empty}</tbody></table></div></section>
 <section><h2><span class="hicon r">⏹</span> Recently stopped <span class="count">{len(d['hist'].get('stopped', []))} kept</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Stopped</th><th>Action</th></tr></thead>
@@ -1263,7 +1259,7 @@ def render(d, interactive=False):
 <table><thead><tr><th style="width:150px">When</th><th>Routine</th><th>Status</th></tr></thead>
 <tbody>{run_rows}</tbody></table></div></section>
 <footer>
-  <span>Kill asks to confirm and stops only processes listed here; Retry restarts an app the way it ran before. Idle servers are alive but make no model calls — no background work.</span>
+  <span>Kill asks to confirm and stops only processes listed here; Retry restarts an app the way it ran before. Only active work is listed (model calls, agent bots) — idle background servers stay out of sight but keep running.</span>
   <span>All times {tz_label()} · data openbot-monitor.json · this run {esc(d['generated'])}</span>
 </footer>
 </div>{script_tags(interactive)}</body></html>"""
