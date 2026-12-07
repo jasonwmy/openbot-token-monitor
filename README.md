@@ -1,5 +1,7 @@
 # OpenBot Token Monitor
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/I2M22BZHF5)
+
 A local, single-file dashboard for [OpenBot](https://openbot.run) on macOS:
 see what is spending tokens, which background processes are running, what
 files your agents created, and which keys and skills are saved — then stop
@@ -91,6 +93,10 @@ something is spending (HOT) and back to hourly when quiet.
 `data/` holds generated pages (`openbot-monitor*.html|json`), process
 history, the kill log and pending webhook events. Delete the folder any
 time; it is rebuilt on the next run (process history resets).
+
+## Support
+
+If the monitor saved you tokens, [buy me a coffee](https://ko-fi.com/I2M22BZHF5) — it keeps the features coming.
 
 ## License
 
