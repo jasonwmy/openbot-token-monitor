@@ -1,0 +1,8 @@
+# local secrets and state — never commit
+config.json
+data/
+attic/
+__pycache__/
+*.pyc
+.DS_Store
+*.log

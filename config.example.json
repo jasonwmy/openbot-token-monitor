@@ -1,0 +1,23 @@
+{
+  "port": 8799,
+  "watch_agent_id": "",
+  "watch_roots": ["~/OpenBot", "~/Projects"],
+  "apps": {
+    "My Demo App": {
+      "path": "~/Projects/my-demo-app",
+      "start_argv": ["python3", "-u", "app.py"]
+    },
+    "Another App": {
+      "path": "~/Projects/another-app",
+      "depth": 2,
+      "start_shell": [
+        "cd '{root}' && screen -dmS another-app sh -c \"exec python3 server.py >> '{root}/.runtime/server.log' 2>&1\""
+      ]
+    }
+  },
+  "extra_file_watch": [
+    {"label": "OpenBot Agents", "path": "~/OpenBot/Agents", "depth": 2}
+  ],
+  "webhook_url": "",
+  "webhook_secret_name": ""
+}

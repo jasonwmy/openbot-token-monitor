@@ -1,0 +1,97 @@
+# OpenBot Token Monitor
+
+A local, single-file dashboard for [OpenBot](https://openbot.run) on macOS:
+see what is spending tokens, which background processes are running, what
+files your agents created, and which keys and skills are saved — then stop
+or restart anything with one click.
+
+**Everything stays on your machine.** The dashboard is served on
+`127.0.0.1` only, runs on the Python standard library (no pip installs),
+and never renders key values.
+
+🔗 **[Live demo with sample data](https://jasonwmy.github.io/openbot-token-monitor/)**
+(static page, all numbers and names fabricated — see [`docs/index.html`](docs/index.html))
+
+## What you get
+
+| Tab | Shows |
+|---|---|
+| **Monitor** | token spend per agent (24 h / last hour), running local processes with PID, uptime, port, kill button, recently-stopped apps with retry, agents, active routines, apps that call models (providers, key names, last call, last run duration), recent routine runs |
+| **Files & folders** | every folder/file under your watched roots with created-date, size and size-of-folder rollups; `.command` launchers with a Run button; Open buttons that only work inside watch roots |
+| **Keys & skills** | saved API-key names grouped across agent vaults (values are never read or shown), where each copy lives, delete per copy; custom model providers; local skills with their descriptions |
+
+## How it works
+
+```
+app/monitor_watch.py   collects everything (OpenBot SQLite DB, ps/lsof, filesystem)
+                       → prints QUIET / WARM / HOT + KILL lines, writes data/*.html|json
+app/monitor_server.py  serves the live dashboard on 127.0.0.1:8799
+                       → POST /api/kill · /api/start · /api/open · /api/delkey
+config.json            your apps, watch roots, port (not committed — see config.example.json)
+data/                  runtime state and generated pages (not committed)
+docs/index.html        static demo with fake data
+```
+
+An OpenBot **routine** runs `monitor_watch.py` on a schedule (every hour,
+or every 10 minutes while something is spending) and reports back in chat.
+
+## Quick start
+
+Requirements: macOS, Python 3.9+, OpenBot installed (for agent/routine/token data).
+
+```bash
+git clone https://github.com/jasonwmy/openbot-token-monitor.git
+cd openbot-token-monitor
+cp config.example.json config.json
+# edit config.json: add your apps (label → folder, optional start command)
+python3 app/monitor_watch.py                 # one collection run, writes data/
+python3 app/monitor_server.py &              # serve http://127.0.0.1:8799
+open http://127.0.0.1:8799
+```
+
+Or double-click the included `Token Monitor.command` pattern (see below) to
+start the server if needed and open the dashboard.
+
+### config.json
+
+| Key | Meaning |
+|---|---|
+| `port` | dashboard port (default 8799) |
+| `watch_agent_id` | your OpenBot agent id — marks it as "self" and lets the watch routine find its next run time |
+| `watch_roots` | folders the monitor considers "mine"; processes outside them are ignored, Finder-open is restricted to them |
+| `apps` | label → `path`, optional `depth` (file scan), optional `start_argv` or `start_shell` (`{root}` = app folder) used by the Retry button |
+| `extra_file_watch` | extra folders listed on the Files tab (`label`, `path`, `depth`) |
+| `webhook_url` / `webhook_secret_name` | optional: push kill/delete events to an OpenBot webhook routine; leave empty to log locally only |
+
+### Automate it with an OpenBot routine
+
+Create a routine that runs, for example, every hour:
+
+```
+Run: python3 /path/to/token-monitor/app/monitor_watch.py
+Prints HOT / WARM / QUIET lines.
+HOT: tell me what is spending and ask before killing.
+QUIET: say nothing.
+```
+
+and let the routine switch its own schedule to every 10 minutes while
+something is spending (HOT) and back to hourly when quiet.
+
+## Privacy & safety notes
+
+- Binds to `127.0.0.1` only — not reachable from the network.
+- Key **names** are shown; key **values** are never read or rendered.
+- Delete-keys only accepts paths inside the OpenBot vault; hidden files are refused.
+- Kill only stops PIDs currently listed on the page; OpenBot/opencode/MCP
+  helper processes are filtered out.
+- `config.json`, `data/` are git-ignored — never commit your real config.
+
+## Files created by the dashboard itself
+
+`data/` holds generated pages (`openbot-monitor*.html|json`), process
+history, the kill log and pending webhook events. Delete the folder any
+time; it is rebuilt on the next run (process history resets).
+
+## License
+
+MIT — see [LICENSE](LICENSE). Not affiliated with OpenBot; a community tool.

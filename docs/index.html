@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenBot Monitor · Demo (sample data)</title>
+<style>
+:root{--bg:#0b0e14; --card:#12161f; --card2:#161b26; --line:#1e2430; --line2:#28303f;
+  --txt:#e8edf4; --dim:#8b94a7; --faint:#5b6472;
+  --hot:#f85149; --warm:#e3b341; --ok:#3fb950; --info:#58a6ff; --violet:#bc8cff;
+  --mono:'SF Mono','Cascadia Mono',Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:radial-gradient(1200px 500px at 80% -200px, rgba(88,166,255,.07), transparent 60%),
+  radial-gradient(900px 420px at 10% -160px, rgba(188,140,255,.05), transparent 60%), var(--bg);
+  color:var(--txt);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1240px;margin:0 auto;padding:28px 28px 64px}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:20px}
+.brand{display:flex;align-items:center;gap:12px}
+h1{margin:0;font-size:22px;font-weight:800;letter-spacing:-.3px}
+h1 small{display:block;font-size:12px;font-weight:500;color:var(--dim);letter-spacing:0;margin-top:2px}
+.pulse{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);
+  border-radius:99px;padding:7px 14px;font-size:12.5px;color:var(--dim)}
+.pulse b{color:var(--txt);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.dot.live{background:var(--ok);box-shadow:0 0 0 3px rgba(63,185,80,.18)}
+.mono{font-family:var(--mono);font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
+.kpi{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:14px 16px 12px;position:relative;overflow:hidden}
+.kpi .lbl{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)}
+.kpi .val{font-size:26px;font-weight:800;letter-spacing:-.5px;margin-top:6px;font-variant-numeric:tabular-nums}
+.kpi .val .unit{font-size:14px;font-weight:700;color:var(--dim);margin-left:2px}
+.kpi .sub{font-size:11.5px;color:var(--faint);margin-top:3px;font-variant-numeric:tabular-nums}
+.kpi.hl{border-color:#233a5c}
+.kpi.hl .val{background:linear-gradient(90deg,#79b8ff,#bc8cff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.kpi.warn .val{color:var(--warm)}
+.kpi .bar{position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--line2)}
+.kpi.hl .bar{background:linear-gradient(180deg,#58a6ff,#bc8cff)}
+.kpi.warn .bar{background:var(--warm)}
+.kpi.okk .bar{background:var(--ok)}
+.alerts{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-bottom:24px}
+.alert{border-radius:13px;padding:12px 14px;border:1px solid;display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.45}
+.alert .ic{width:22px;height:22px;border-radius:7px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;margin-top:1px}
+.alert.warm{background:rgba(227,179,65,.08);border-color:rgba(227,179,65,.35);color:#ecd39a}
+.alert.warm .ic{background:rgba(227,179,65,.16);color:var(--warm)}
+.alert.hot{background:rgba(248,81,73,.09);border-color:rgba(248,81,73,.4);color:#ffb3ae}
+.alert.hot .ic{background:rgba(248,81,73,.18);color:var(--hot)}
+.alert.ok{background:rgba(63,185,80,.08);border-color:rgba(63,185,80,.35);color:#a3e0b1}
+.alert.ok .ic{background:rgba(63,185,80,.16);color:var(--ok)}
+.alert.info{background:rgba(88,166,255,.07);border-color:rgba(88,166,255,.3);color:#a9cdf3}
+.alert.info .ic{background:rgba(88,166,255,.15);color:var(--info)}
+.alert b{font-weight:700}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:16px}
+.duo section{margin-bottom:0}
+h2{margin:0;padding:13px 18px;font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var(--dim);
+  border-bottom:1px solid var(--line);display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.015)}
+h2 .hicon{width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;flex:none}
+h2 .count{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--faint);letter-spacing:0;text-transform:none}
+h2 .hicon.a{background:rgba(88,166,255,.14);color:var(--info)}
+h2 .hicon.p{background:rgba(188,140,255,.14);color:var(--violet)}
+h2 .hicon.g{background:rgba(63,185,80,.14);color:var(--ok)}
+h2 .hicon.r{background:rgba(227,179,65,.14);color:var(--warm)}
+h2 .hicon.b{background:rgba(255,255,255,.07);color:var(--dim)}
+.body{padding:14px 18px}
+.spend{display:flex;flex-direction:column;gap:10px}
+.spendrow{display:grid;grid-template-columns:170px 1fr 92px;gap:12px;align-items:center}
+.spendrow .nm{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spendrow .nm small{display:block;font-weight:400;color:var(--faint);font-size:11px;font-family:var(--mono)}
+.spendrow .nm.hot{color:#ffb3ae}
+.spendrow .nm.warm{color:#ecd39a}
+.track{height:14px;border-radius:7px;background:#0d1119;border:1px solid var(--line);position:relative;overflow:hidden}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.track i.hot{background:linear-gradient(90deg,rgba(248,81,73,.85),rgba(248,81,73,.45))}
+.track i.warm{background:linear-gradient(90deg,rgba(227,179,65,.85),rgba(227,179,65,.4))}
+.track i.cool{background:linear-gradient(90deg,rgba(88,166,255,.75),rgba(88,166,255,.3))}
+.track i.calm{background:linear-gradient(90deg,rgba(63,185,80,.7),rgba(63,185,80,.25))}
+.spendrow .amt{text-align:right;font-family:var(--mono);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.spendrow .amt small{display:block;color:var(--faint);font-weight:400;font-size:10.5px}
+.idle-agents{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line2);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.idle-agents .cap{font-size:11px;color:var(--faint);letter-spacing:.06em;text-transform:uppercase;margin-right:4px}
+.chip{font-size:11.5px;color:var(--dim);background:#0d1119;border:1px solid var(--line);border-radius:99px;padding:2px 10px;font-family:var(--mono)}
+.nextup{display:flex;flex-direction:column}
+.nu{display:grid;grid-template-columns:14px 1fr auto;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.nu:last-child{border-bottom:none}
+.nu .rail{width:10px;height:10px;border-radius:50%;border:2px solid var(--line2);align-self:center;position:relative}
+.nu.soon .rail{border-color:var(--info);background:rgba(88,166,255,.35)}
+.nu .rt{font-weight:600;font-size:13.5px}
+.nu .rt small{display:block;font-weight:400;color:var(--faint);font-size:11.5px;margin-top:1px}
+.nu .when{text-align:right;font-family:var(--mono);font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.nu .when b{display:block;color:var(--txt);font-weight:700;font-size:12.5px}
+.nu.soon .when b{color:var(--info)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;padding:9px 18px;font-size:10.5px;text-transform:uppercase;letter-spacing:.09em;color:var(--faint);
+  border-bottom:1px solid var(--line);font-weight:700;white-space:nowrap}
+td{padding:10px 18px;border-bottom:1px solid rgba(30,36,48,.6);vertical-align:top;font-size:13px}
+tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:rgba(255,255,255,.015)}
+td.num,th.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12.5px}
+td .nm{font-weight:650}
+td .path,td .sub{color:var(--faint);font-size:11.5px;margin-top:2px;font-family:var(--mono);word-break:break-all}
+.dimtxt{color:var(--dim)}
+code{background:#0b0f14;border:1px solid var(--line);padding:2px 8px;border-radius:6px;font-size:11.5px;color:#79b8ff;font-family:var(--mono);white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.b::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.b-ok{color:#7ee2a0;border-color:rgba(63,185,80,.4);background:rgba(63,185,80,.1)}
+.b-warn{color:#ecd39a;border-color:rgba(227,179,65,.4);background:rgba(227,179,65,.1)}
+.b-hot{color:#ffb3ae;border-color:rgba(248,81,73,.45);background:rgba(248,81,73,.12)}
+.b-info{color:#a9cdf3;border-color:rgba(88,166,255,.4);background:rgba(88,166,255,.1)}
+.b-dim{color:var(--dim);border-color:var(--line2);background:#0d1119}
+.tokcell{min-width:130px}
+.tokcell .v{font-family:var(--mono);font-weight:700;font-variant-numeric:tabular-nums;font-size:12.5px}
+.tokcell .t{height:4px;border-radius:3px;background:#0d1119;margin-top:4px;overflow:hidden}
+.tokcell .t i{display:block;height:100%;border-radius:3px}
+.tokcell.hot .v{color:#ffb3ae}
+.tokcell.hot .t i{background:var(--hot)}
+.tokcell.warm .v{color:#ecd39a}
+.tokcell.warm .t i{background:var(--warm)}
+.tokcell.cool .t i{background:var(--info)}
+td .err{color:#e0a07a;font-size:11.5px;margin-top:3px;max-width:520px;
+  display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.grouphead{padding:10px 18px 2px;color:var(--dim);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.btn{background:#21262d;color:var(--txt);border:1px solid var(--line2);border-radius:7px;padding:4px 14px;font-size:12px;cursor:pointer}
+.btn:hover{background:#2d333b}
+.btn.danger{color:#ffb3ae;border-color:rgba(248,81,73,.45)}
+.btn.danger:hover{background:#3a1614}
+.tabs{display:flex;gap:10px;margin-bottom:22px}
+.tabs a{color:var(--txt);text-decoration:none;font-size:14px;font-weight:700;padding:10px 22px;border-radius:11px;
+  border:1px solid var(--line2);background:var(--card2);transition:background .15s}
+.tabs a:hover{background:#1d2432}
+.tabs a.on{color:#fff;background:linear-gradient(135deg,#1f6feb,#58a6ff);border-color:#58a6ff;
+  box-shadow:0 2px 14px rgba(88,166,255,.35)}
+footer{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;color:var(--faint);font-size:11.5px;padding-top:6px}
+@media (max-width:1080px){.kpis{grid-template-columns:repeat(3,1fr)}.duo{grid-template-columns:1fr}}
+@media (max-width:900px){.wrap{padding:20px 16px 48px}.kpis{grid-template-columns:repeat(2,1fr)}
+  .spendrow{grid-template-columns:120px 1fr 72px}.sec-scroll{overflow-x:auto}table{min-width:720px}}
+details.fdetails>summary{list-style:none;cursor:pointer}
+details.fdetails>summary::-webkit-details-marker{display:none}
+details.fdetails>summary .srow{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+details.fdetails>summary:hover .nm,details.fdetails>summary:hover code{color:#fff}
+.chev{display:inline-block;font-size:9px;color:var(--dim);transition:transform .15s}
+details.fdetails[open] .chev{transform:rotate(90deg)}
+.frow>td{vertical-align:top;padding-top:14px}
+table.kids{margin:10px 0 4px;width:100%;border-collapse:collapse;background:var(--card2);border:1px solid var(--line)}
+table.kids th{text-align:left;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);padding:6px 10px;border-bottom:1px solid var(--line)}
+table.kids td{padding:5px 10px;border-top:1px solid var(--line);font-size:12px}
+table.kids th.num,table.kids td.num{text-align:right}
+table.kids .kname{font-weight:600}
+table.kids .kpath{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--dim)}
+.btn-sm{padding:2px 10px;font-size:11px}
+</style></head>
+<body><div class="wrap">
+<nav class="tabs"><a href="#" class="on">Monitor</a><a href="#">Files &amp; folders</a><a href="#")>Keys &amp; skills</a></nav>
+<header class="top">
+  <div class="brand">
+    <h1>OpenBot Monitor
+      <small>token spend &amp; background processes on this PC</small>
+    </h1>
+  </div>
+  <div class="pulse"><span class="dot live"></span> generated <b class="mono">2026-12-07 15:34 GMT +8 · auto-refresh 16:09 (in 34 min)</b></div>
+</header>
+<div class="kpis"><div class="kpi hl"><span class="bar"></span><div class="lbl">Tokens · 24h</div><div class="val">4.90M<span class="unit">M</span></div><div class="sub">4,902,000 exact · 5 active agents</div></div><div class="kpi warn"><span class="bar"></span><div class="lbl">Tokens · last hour</div><div class="val">561k<span class="unit">k</span></div><div class="sub">561,000 exact · 3 agents burning</div></div><div class="kpi okk"><span class="bar"></span><div class="lbl">Processes running</div><div class="val">5</div><div class="sub">2 with model calls · 3 idle servers</div></div><div class="kpi "><span class="bar"></span><div class="lbl">Model calls · apps</div><div class="val">2678</div><div class="sub">last call 4 min ago</div></div><div class="kpi "><span class="bar"></span><div class="lbl">Next routine in</div><div class="val">5<span class="unit">min</span></div><div class="sub">Price snapshot · 15:40</div></div></div>
+<div class="alerts"><div class="alert info"><span class="ic">i</span><span>Demo page — every name, number, path, PID and time on this page is fabricated sample data. Nothing here is real or connected to any machine.</span></div><div class="alert hot"><span class="ic">▲</span><span>Demo Trading Bot is calling a model right now (last call 4 min ago)</span></div><div class="alert warm"><span class="ic">▲</span><span>Wave Dashboard called a model 23 min ago</span></div><div class="alert warm"><span class="ic">▲</span><span>research-bot used 412,000 tokens in the last hour</span></div><div class="alert info"><span class="ic">i</span><span>5 local server(s) running (2 with recent model calls, 3 idle)</span></div></div>
+<div class="duo">
+  <section><h2><span class="hicon a">∑</span> Token spend by agent · 24h <span class="count">share of 4.90M</span></h2>
+    <div class="body spend"><div class="spendrow"><div class="nm hot">research-bot<small>gpt-4o-mini</small></div><div class="track"><i class="hot" style="width:100.0%"></i></div><div class="amt">2.41M<small>100.0% · 412k last hr</small></div></div><div class="spendrow"><div class="nm">report-writer<small>claude-sonnet-4</small></div><div class="track"><i class="cool" style="width:46.5%"></i></div><div class="amt">1.12M<small>46.5% · idle 52 min</small></div></div><div class="spendrow"><div class="nm warm">sample-agent<small>claude-sonnet-4</small></div><div class="track"><i class="warm" style="width:30.3%"></i></div><div class="amt">731k<small>30.3% · 88k last hr</small></div></div><div class="spendrow"><div class="nm warm">ops-bot<small>gpt-4.1-mini</small></div><div class="track"><i class="warm" style="width:20.2%"></i></div><div class="amt">486k<small>20.2% · 61k last hr</small></div></div><div class="spendrow"><div class="nm">chat-assistant<small>claude-haiku-4</small></div><div class="track"><i class="calm" style="width:6.4%"></i></div><div class="amt">154k<small>6.4% · idle 3h 00m</small></div></div><div class="idle-agents"><span class="cap">Idle 24h:</span><span class="chip">translator</span></div></div></section>
+  <section><h2><span class="hicon p">→</span> Next up · routine schedule <span class="count">next 5 of 5</span></h2>
+    <div class="body nextup"><div class="nu soon"><span class="rail"></span><div class="rt">Price snapshot<small>ops-bot · every 10 minutes</small></div><div class="when"><b>in 5 min</b>12-07 15:40</div></div><div class="nu soon"><span class="rail"></span><div class="rt">Token watch: adaptive spend monitor<small>sample-agent · every 60 minutes</small></div><div class="when"><b>in 34 min</b>12-07 16:09</div></div><div class="nu"><span class="rail"></span><div class="rt">Morning digest<small>report-writer · daily 08:30</small></div><div class="when"><b>in 15h</b>12-08 07:14</div></div><div class="nu"><span class="rail"></span><div class="rt">Inbox triage<small>chat-assistant · weekdays 09:00</small></div><div class="when"><b>in 1d</b>12-08 16:34</div></div><div class="nu"><span class="rail"></span><div class="rt">Weekly backup check<small>ops-bot · weekly day 1 21:00</small></div><div class="when"><b>in 2d</b>12-10 15:14</div></div></div></section>
+</div>
+<section><h2><span class="hicon g">⚙</span> Local processes <span class="count">2 with model calls · 3 idle servers</span></h2>
+<div class="sec-scroll">
+<div class="grouphead">Making model calls (last 60 min)</div>
+<table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Uptime</th><th class="num">CPU</th><th>Port</th><th>Action</th></tr></thead>
+<tbody><tr><td><span class="nm">Demo Trading Bot</span><div class="path">~/Projects/demo-trading-bot</div></td><td class="num">41812</td><td class="num">2026-12-07 12:22</td><td class="num">3:12:44</td><td class="num dimtxt">1%</td><td><code>:8014</code></td><td><code>kill 41812</code></td></tr><tr><td><span class="nm">Wave Dashboard</span><div class="path">~/Projects/wave-dashboard</div></td><td class="num">39204</td><td class="num">2026-12-07 13:46</td><td class="num">1:48:07</td><td class="num dimtxt">0%</td><td><code>:8790</code></td><td><code>kill 39204</code></td></tr></tbody></table>
+<div class="grouphead">Idle local servers (no model calls)</div>
+<table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Uptime</th><th class="num">CPU</th><th>Port</th><th>Action</th></tr></thead>
+<tbody><tr><td><span class="nm">News Aggregator</span><div class="path">~/Projects/news-aggregator</div></td><td class="num">37155</td><td class="num">2026-12-05 11:13</td><td class="num">2-04:11:02</td><td class="num dimtxt">0%</td><td><code>:8767</code></td><td><code>kill 37155</code></td></tr><tr><td><span class="nm">Book Notes</span><div class="path">~/Projects/book-notes</div></td><td class="num">35121</td><td class="num">2026-12-02 14:21</td><td class="num">5-01:32:55</td><td class="num dimtxt">0%</td><td><code>:8765</code></td><td><code>kill 35121</code></td></tr><tr><td><span class="nm">Stock Screener</span><div class="path">~/Projects/stock-screener</div></td><td class="num">33980</td><td class="num">2026-12-07 14:42</td><td class="num">0:52:19</td><td class="num dimtxt">0%</td><td><code>:20081</code></td><td><code>kill 33980</code></td></tr></tbody></table></div></section>
+<section><h2><span class="hicon r">⏹</span> Recently stopped <span class="count">2 kept</span></h2>
+<div class="sec-scroll">
+<table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Stopped</th><th>Action</th></tr></thead>
+<tbody><tr><td><span class="nm">Stock Screener</span><div class="path">python3 serve.py</div></td><td class="num">31200</td><td class="num">2026-12-05 09:34</td><td class="num">2026-12-06 13:34</td><td>—</td></tr><tr><td><span class="nm">Weather Notifier</span><div class="path">python3 notifier.py --loop</div></td><td class="num">30411</td><td class="num">2026-12-04 15:21</td><td class="num">2026-12-05 15:48</td><td>—</td></tr></tbody></table></div></section>
+<section><h2><span class="hicon a">◍</span> OpenBot agents <span class="count">6 · sorted by 24h tokens</span></h2>
+<div class="sec-scroll">
+<table><thead><tr><th>Agent</th><th>Model</th><th style="text-align:right">24h tokens</th><th style="text-align:right">Last hour</th><th style="text-align:right">Turns 24h</th><th>Last active</th><th>State</th></tr></thead>
+<tbody><tr><td><span class="nm">research-bot</span></td><td class="dimtxt">gpt-4o-mini</td><td class="tokcell hot"><span class="v">2.41M</span><div class="t"><i style="width:100%"></i></div></td><td class="num" style="color:#ffb3ae;font-weight:700">412k</td><td class="num">38</td><td><span class="dimtxt">12-07 15:28 · 6 min ago</span></td><td><span class="b b-hot">spending</span></td></tr><tr><td><span class="nm">report-writer</span></td><td class="dimtxt">claude-sonnet-4</td><td class="tokcell cool"><span class="v">1.12M</span><div class="t"><i style="width:46%"></i></div></td><td class="num" style="color:#ecd39a;font-weight:700">0</td><td class="num">21</td><td><span class="dimtxt">12-07 14:42 · 52 min ago</span></td><td><span class="b b-ok">idle</span></td></tr><tr><td><span class="nm">sample-agent</span></td><td class="dimtxt">claude-sonnet-4</td><td class="tokcell warm"><span class="v">731k</span><div class="t"><i style="width:30%"></i></div></td><td class="num" style="color:#ecd39a;font-weight:700">88k</td><td class="num">14</td><td><span class="dimtxt">12-07 15:33 · 1 min ago</span></td><td><span class="b b-info">self</span></td></tr><tr><td><span class="nm">ops-bot</span></td><td class="dimtxt">gpt-4.1-mini</td><td class="tokcell warm"><span class="v">486k</span><div class="t"><i style="width:20%"></i></div></td><td class="num" style="color:#ecd39a;font-weight:700">61k</td><td class="num">9</td><td><span class="dimtxt">12-07 15:22 · 12 min ago</span></td><td><span class="b b-warn">warm</span></td></tr><tr><td><span class="nm">chat-assistant</span></td><td class="dimtxt">claude-haiku-4</td><td class="tokcell cool"><span class="v">154k</span><div class="t"><i style="width:6%"></i></div></td><td class="num" style="color:#ecd39a;font-weight:700">0</td><td class="num">6</td><td><span class="dimtxt">12-07 12:34 · 3h 00m ago</span></td><td><span class="b b-ok">idle</span></td></tr><tr><td><span class="nm dimtxt">translator</span></td><td class="dimtxt">gemini-2.5-flash</td><td class="num dimtxt">0</td><td class="num dimtxt">0</td><td class="num dimtxt">0</td><td><span class="dimtxt">12-06 13:34 · 1 days ago</span></td><td><span class="b b-dim">dormant</span></td></tr></tbody></table></div></section>
+<section><h2><span class="hicon r">⏱</span> Active routines <span class="count">5 scheduled</span></h2>
+<div class="sec-scroll">
+<table><thead><tr><th>Routine</th><th>Agent</th><th>Schedule</th><th>Next run</th><th>Last status</th></tr></thead>
+<tbody><tr><td><span class="nm">Token watch: adaptive spend monitor</span></td><td class="dimtxt">sample-agent</td><td><span class="b b-info">every 60 minutes</span></td><td class="num">12-07 16:09 <span class="dimtxt">· in 34 min</span></td><td><span class="b b-ok">succeeded</span></td></tr><tr><td><span class="nm">Morning digest</span></td><td class="dimtxt">report-writer</td><td><span class="b b-dim">daily 08:30</span></td><td class="num">12-08 07:14 <span class="dimtxt">· in 15h</span></td><td><span class="b b-ok">succeeded</span></td></tr><tr><td><span class="nm">Price snapshot</span></td><td class="dimtxt">ops-bot</td><td><span class="b b-info">every 10 minutes</span></td><td class="num">12-07 15:40 <span class="dimtxt">· in 5 min</span></td><td><span class="b b-warn">running</span></td></tr><tr><td><span class="nm">Inbox triage</span></td><td class="dimtxt">chat-assistant</td><td><span class="b b-dim">weekdays 09:00</span></td><td class="num">12-08 16:34 <span class="dimtxt">· in 1d</span></td><td><span class="b b-ok">succeeded</span></td></tr><tr><td><span class="nm">Weekly backup check</span></td><td class="dimtxt">ops-bot</td><td><span class="b b-dim">weekly day 1 21:00</span></td><td class="num">12-10 15:14 <span class="dimtxt">· in 2d</span></td><td><span class="b b-warn">failed</span></td></tr></tbody></table></div></section>
+<section><h2><span class="hicon b">⌘</span> Apps that call models <span class="count">5 tracked</span></h2>
+<div class="sec-scroll">
+<table><thead><tr><th>App</th><th class="num">Calls</th><th class="num">Last call</th><th>Last run</th><th>Providers</th><th>Keys</th><th>State</th></tr></thead>
+<tbody><tr><td><span class="nm">Demo Trading Bot</span><div class="path">~/Projects/demo-trading-bot</div></td><td class="num" style="font-weight:700">1240</td><td class="num dimtxt">2026-12-07 15:30</td><td class="num dimtxt">3h 12m</td><td class="dimtxt">api.openai.com/v1</td><td class="dimtxt">OPENAI_API_KEY</td><td><span class="b b-hot">spending</span></td></tr><tr><td><span class="nm">Wave Dashboard</span><div class="path">~/Projects/wave-dashboard</div></td><td class="num" style="font-weight:700">830</td><td class="num dimtxt">2026-12-07 15:11</td><td class="num dimtxt">1h 48m</td><td class="dimtxt">api.anthropic.com/v1</td><td class="dimtxt">ANTHROPIC_API_KEY</td><td><span class="b b-warn">recently active</span></td></tr><tr><td><span class="nm">News Aggregator</span><div class="path">~/Projects/news-aggregator</div></td><td class="num" style="font-weight:700">512</td><td class="num dimtxt">2026-12-07 14:10</td><td class="num dimtxt">3m</td><td class="dimtxt">api.deepseek.com/v1</td><td class="dimtxt">DEEPSEEK_API_KEY</td><td><span class="b b-ok">idle</span></td></tr><tr><td><span class="nm">Book Notes</span><div class="path">~/Projects/book-notes</div></td><td class="num" style="font-weight:700">96</td><td class="num dimtxt">2026-12-07 09:14</td><td class="num dimtxt">7m</td><td class="dimtxt">api.openai.com/v1</td><td class="dimtxt">OPENAI_API_KEY</td><td><span class="b b-ok">idle</span></td></tr><tr><td><span class="nm">Stock Screener</span><div class="path">~/Projects/stock-screener</div></td><td class="num dimtxt">0</td><td class="num dimtxt">—</td><td class="num dimtxt">52m</td><td class="dimtxt">—</td><td class="dimtxt">—</td><td><span class="b b-ok">idle</span></td></tr></tbody></table></div></section>
+<section><h2><span class="hicon r">≡</span> Recent routine runs <span class="count">last 6 · 1 failed</span></h2>
+<div class="sec-scroll">
+<table><thead><tr><th style="width:150px">When</th><th>Routine</th><th>Status</th></tr></thead>
+<tbody><tr><td class="num dimtxt">12-07 15:30</td><td><span class="nm">Price snapshot</span></td><td><span class="b b-hot">running</span></td></tr><tr><td class="num dimtxt">12-07 15:09</td><td><span class="nm">Token watch: adaptive spend monitor</span></td><td><span class="b b-ok">succeeded</span></td></tr><tr><td class="num dimtxt">12-07 10:54</td><td><span class="nm">Weekly backup check</span><div class="err">provider timeout after 30s</div></td><td><span class="b b-hot">failed</span></td></tr><tr><td class="num dimtxt">12-07 07:14</td><td><span class="nm">Morning digest</span></td><td><span class="b b-ok">succeeded</span></td></tr><tr><td class="num dimtxt">12-07 15:20</td><td><span class="nm">Price snapshot</span></td><td><span class="b b-ok">succeeded</span></td></tr><tr><td class="num dimtxt">12-06 16:14</td><td><span class="nm">Inbox triage</span></td><td><span class="b b-ok">succeeded</span></td></tr></tbody></table></div></section>
+<footer>
+  <span>Kill asks to confirm and stops only processes listed here; Retry restarts an app the way it ran before. Idle servers are alive but make no model calls — no background work.</span>
+  <span>All times GMT +8 · data openbot-monitor.json · this run 2026-12-07 15:34 GMT +8</span>
+</footer>
+</div></body></html>
