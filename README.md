@@ -8,7 +8,7 @@ files your agents created, and which keys and skills are saved — then stop
 or restart anything with one click.
 
 **Everything stays on your machine.** The dashboard is served on
-`127.0.0.1` only, runs on the Python standard library (no pip installs),
+localhost (loopback) only, runs on the Python standard library (no pip installs),
 and never renders key values.
 
 🔗 **[Live demo with sample data](https://jasonwmy.github.io/openbot-token-monitor/)**
@@ -30,7 +30,7 @@ Token Monitor.bat      Windows: double-click — same (server runs in a minimize
 app/monitor_watch.py   collects everything (OpenBot SQLite DB, ps/lsof, filesystem)
                        → HOT only when a live process is calling a model;
                          WARM = idle token totals; KILL lines after kills
-app/monitor_server.py  serves the live dashboard on 127.0.0.1:8799
+app/monitor_server.py  serves the live dashboard on localhost:8799
                        → POST /api/kill · /api/start · /api/open · /api/delkey
 config.json            your apps, watch roots, port (not committed — see config.example.json)
 data/                  runtime state and generated pages (not committed)
@@ -64,7 +64,7 @@ agent/routine/token data (process and file tabs still work without it).
 
 Both scripts, on every launch: create `config.json` from the example if it
 is missing, run one collection pass, start the server if it isn't already
-running, and open `http://127.0.0.1:8799` in your browser.
+running, and open `http://localhost:8799` in your browser.
 
 <details>
 <summary>Manual steps (what the launchers do)</summary>
@@ -75,8 +75,8 @@ cd openbot-token-monitor
 cp config.example.json config.json
 # edit config.json: add your apps (label → folder, optional start command)
 python3 app/monitor_watch.py                 # one collection run, writes data/
-python3 app/monitor_server.py &              # serve http://127.0.0.1:8799
-open http://127.0.0.1:8799
+python3 app/monitor_server.py &              # serve http://localhost:8799
+open http://localhost:8799
 ```
 
 </details>
@@ -98,7 +98,7 @@ but process listing, kill/retry and OpenBot data paths are macOS-only
 
 ## Privacy & safety notes
 
-- Binds to `127.0.0.1` only — not reachable from the network.
+- Binds to localhost (loopback) only — not reachable from the network.
 - Key **names** are shown; key **values** are never read or rendered.
 - Delete-keys only accepts paths inside the OpenBot vault; hidden files are refused.
 - Kill only stops PIDs currently listed on the page; OpenBot/opencode/MCP

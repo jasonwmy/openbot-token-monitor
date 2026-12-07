@@ -15,7 +15,7 @@ if not exist "config.json" (
 )
 
 for /f "usebackq delims=" %%p in (`python -c "import json;print(json.load(open(r'%APP%\config.json')).get('port',8799))"`) do set "PORT=%%p"
-set "URL=http://127.0.0.1:%PORT%"
+set "URL=http://localhost:%PORT%"
 
 curl -s -o nul --max-time 2 "%URL%/api/health" >nul 2>&1
 if %errorlevel%==0 (

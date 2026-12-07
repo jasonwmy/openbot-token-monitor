@@ -6,7 +6,7 @@
 APP="$(cd "$(dirname "$0")" && pwd)"
 PORT=8799
 [ -f "$APP/config.json" ] && PORT=$(python3 -c "import json;print(json.load(open('$APP/config.json')).get('port',8799))" 2>/dev/null || echo 8799)
-URL="http://127.0.0.1:$PORT"
+URL="http://localhost:$PORT"
 
 mkdir -p "$APP/data"
 if [ ! -f "$APP/config.json" ]; then

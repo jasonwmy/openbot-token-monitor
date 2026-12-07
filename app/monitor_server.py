@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serves the OpenBot Monitor live at http://127.0.0.1:8799 with Kill/Retry buttons.
+"""Serves the OpenBot Monitor live at http://localhost:8799 with Kill/Retry buttons.
 
 GET  /            live dashboard (regenerated every request)
 POST /api/kill    {"pid": N}   stops a process listed on the page
