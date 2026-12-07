@@ -28,7 +28,8 @@ and never renders key values.
 Token Monitor.command  macOS: double-click — starts the server if needed and opens the dashboard
 Token Monitor.bat      Windows: double-click — same (server runs in a minimized window)
 app/monitor_watch.py   collects everything (OpenBot SQLite DB, ps/lsof, filesystem)
-                       → prints QUIET / WARM / HOT + KILL lines, writes data/*.html|json
+                       → HOT only when a live process is calling a model;
+                         WARM = idle token totals; KILL lines after kills
 app/monitor_server.py  serves the live dashboard on 127.0.0.1:8799
                        → POST /api/kill · /api/start · /api/open · /api/delkey
 config.json            your apps, watch roots, port (not committed — see config.example.json)
@@ -36,11 +37,20 @@ data/                  runtime state and generated pages (not committed)
 docs/index.html        static demo with fake data
 ```
 
-No schedule is required to use the dashboard — the launchers run a
-collection pass each time you start it. An OpenBot **routine** is optional:
-it runs `monitor_watch.py` on a schedule (every hour, or every 10 minutes
-while something is spending) and reports alerts in chat — a plain script
-cannot send chat messages or ask before killing.
+No schedule is needed: the launchers run a collection pass at launch and
+every dashboard page you open refreshes the data live. HOT is only ever
+generated when a live process with a PID is running and calling a model —
+idle token spend never alarms, so there is nothing noisy to filter later.
+
+<details>
+<summary>Optional: chat alerts via an OpenBot routine</summary>
+
+If you want spend alerts in chat (a script cannot send messages), create a
+routine that runs `python3 /path/to/token-monitor/app/monitor_watch.py`
+hourly and follows its output: HOT lines → report the running app/PID and
+ask before stopping those PIDs; anything else → stay silent.
+
+</details>
 
 ## Quick start
 
@@ -85,23 +95,6 @@ but process listing, kill/retry and OpenBot data paths are macOS-only
 | `apps` | label → `path`, optional `depth` (file scan), optional `start_argv` or `start_shell` (`{root}` = app folder) used by the Retry button |
 | `extra_file_watch` | extra folders listed on the Files tab (`label`, `path`, `depth`) |
 | `webhook_url` / `webhook_secret_name` | optional: push kill/delete events to an OpenBot webhook routine; leave empty to log locally only |
-
-### Automate it with an OpenBot routine (optional)
-
-Create a routine that runs, for example, every hour:
-
-```
-Run: python3 /path/to/token-monitor/app/monitor_watch.py
-Prints HOT / WARM / QUIET lines.
-HOT with live process lines (a PID): tell me what is running and show a
-confirm card to stop those exact PIDs.
-No live process (only token totals): say nothing — there is nothing to stop.
-QUIET: say nothing.
-```
-
-and let the routine switch its own schedule to every 10 minutes while
-something is actually running (live PIDs) and back to hourly when quiet.
-Never message about idle token spend alone.
 
 ## Privacy & safety notes
 

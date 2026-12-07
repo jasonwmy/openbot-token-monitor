@@ -341,7 +341,10 @@ def collect():
         watch_next = rows[0]["next_run_at"]
 
     alerts = []
+    live_apps = {p["app"] for p in procs if p.get("app")}
     for a in apps:
+        if a["label"] not in live_apps:
+            continue  # nothing live to stop → model calls / token spend alone never alarm
         if a["last_call_min"] is not None and a["last_call_min"] <= 10:
             alerts.append({"level": "hot", "text": f"{a['label']} is calling a model right now "
                                                   f"(last call {a['last_call_min']} min ago)"})
@@ -351,7 +354,7 @@ def collect():
         if a["tok_hour"] > 300_000:
             alerts.append({"level": "warm", "text": f"{a['short']} used {a['tok_hour']:,} tokens in the last hour"})
     for r in live_runs:
-        alerts.append({"level": "hot", "text": f"Routine '{r['routine_name']}' is {r['status']}"})
+        alerts.append({"level": "info", "text": f"Routine '{r['routine_name']}' is {r['status']}"})
     for p in procs:
         if p["port"] and p["app"] in APPS:
             pass
