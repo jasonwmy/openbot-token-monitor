@@ -95,15 +95,13 @@ Run: python3 /path/to/token-monitor/app/monitor_watch.py
 Prints HOT / WARM / QUIET lines.
 HOT with live process lines (a PID): tell me what is running and show a
 confirm card to stop those exact PIDs.
-HOT with no live process (only token totals): at most one short line,
-never a card — there is nothing to stop.
+No live process (only token totals): say nothing — there is nothing to stop.
 QUIET: say nothing.
 ```
 
 and let the routine switch its own schedule to every 10 minutes while
-something is spending (HOT) and back to hourly when quiet. Only show the
-kill confirmation when something is actually running — token spend by idle
-agents alone is not actionable.
+something is actually running (live PIDs) and back to hourly when quiet.
+Never message about idle token spend alone.
 
 ## Privacy & safety notes
 
