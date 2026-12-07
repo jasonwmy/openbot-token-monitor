@@ -50,9 +50,7 @@ SKIP = {".venv", "node_modules", "site-packages", "__pycache__", ".git", "dist",
         ".hf_cache"}
 PROVIDER_RE = re.compile(r"https?://[A-Za-z0-9.\-]*(?:gpt-agent|zhi-api|openai|anthropic|deepseek|bigmodel|moonshot|siliconflow|dashscope)[A-Za-z0-9.\-]*")
 KEY_RE = re.compile(r"\b([A-Z][A-Z0-9_]*_(?:API_KEY|KEY_TOKEN|TOKEN|KEY))\b")
-INTERESTING = re.compile("|".join(re.escape(r) for r in WATCH_ROOTS)) if WATCH_ROOTS \
-    else re.compile(r"(?!x)x")
-SKIP_CMDS = re.compile(r"OpenBot\.app|opencode|mcp-server|cua-driver|chrome|Helper|Electron|Finder|token-watch|openbot-watch|openbot_watch|monitor-watch|monitor_watch|monitor-server|monitor_server")
+SKIP_CMDS = re.compile(r"OpenBot\.app|opencode|mcp-server|cua-driver|chrome|Helper|Electron|Finder|browsermcp|opencode-pty|token-watch|openbot-watch|openbot_watch|monitor-watch|monitor_watch|monitor-server|monitor_server")
 
 
 def q(sql, args=()):
@@ -178,25 +176,29 @@ def processes():
     except Exception:
         return []
     rows = []
+    cwds = {}
+    try:
+        # one bulk call: working directory of every process
+        out = subprocess.run(["lsof", "-nP", "-d", "cwd", "-Fn"],
+                             capture_output=True, text=True, timeout=20).stdout
+        pid = None
+        for line in out.splitlines():
+            if line.startswith("p"):
+                pid = line[1:]
+            elif line.startswith("n") and pid:
+                cwds[int(pid)] = line[1:]
+    except Exception:
+        pass
     for line in ps.splitlines()[1:]:
         parts = line.split(None, 3)
         if len(parts) < 4:
             continue
         pid, etime, cpu, cmd = parts
-        first = cmd.split()[0]
-        relative_runtime = not first.startswith("/") and re.match(
-            r"(python|node|bun|uvicorn|gunicorn|deno|\.venv|venv)", first)
-        if not (INTERESTING.search(cmd) or relative_runtime) or SKIP_CMDS.search(cmd):
+        if SKIP_CMDS.search(cmd):
             continue
         if re.search(r"login -pflq|SCREEN -dmS", cmd):
             continue
-        cwd = ""
-        try:
-            out = subprocess.run(["lsof", "-a", "-p", pid, "-d", "cwd", "-Fn"],
-                                 capture_output=True, text=True, timeout=8).stdout
-            cwd = next((l[1:] for l in out.splitlines() if l.startswith("n")), "")
-        except Exception:
-            pass
+        cwd = cwds.get(int(pid), "")
         root = next((r for r in APPS.values() if cwd.startswith(r)), "")
         if not root and not cwd.startswith(WATCH_PREFIXES):
             continue
@@ -330,6 +332,12 @@ def collect():
 
     apps = [x for x in (scan_app(k, v) for k, v in APPS.items()) if x]
     procs = processes()
+    anames = {a["agent_id"].removeprefix("agent-"): a["short"] for a in agents}
+    for p in procs:
+        m = re.search(r"/OpenBot/Agents/agent-([0-9a-f-]{36})", p["cwd"])
+        p["agent"] = anames.get(m.group(1), "") if m and p["app"] not in APPS else ""
+        if p["agent"]:
+            p["app"] = p["agent"]
     hist = reconcile(procs, apps)
     spending = sum(1 for p in procs if p["spends"])
     watch_next = None
@@ -359,7 +367,7 @@ def collect():
         if p["port"] and p["app"] in APPS:
             pass
     if procs:
-        alerts.append({"level": "info", "text": f"{len(procs)} local server(s) running "
+        alerts.append({"level": "info", "text": f"{len(procs)} local process(es) running "
                       f"({spending} with recent model calls, {len(procs)-spending} idle)"})
 
     return {"generated": time.strftime("%Y-%m-%d %H:%M") + " " + tz_label(),
@@ -630,6 +638,8 @@ def act_kill(pid, interactive):
 def act_start(app, interactive):
     if not interactive:
         return "—"
+    if app not in APPS:
+        return '<span class="dimtxt">transient</span>'
     return f'<button class="btn" onclick="act(\'start\',\'{esc(app)}\')">Retry</button>'
 
 
@@ -1004,7 +1014,8 @@ def render(d, interactive=False):
     burning = sum(1 for a in agents if a["tok_hour"] > 0)
     procs = d["procs"]
     n_spend = sum(1 for p in procs if p["spends"])
-    n_idle = len(procs) - n_spend
+    n_bots = sum(1 for p in procs if p.get("agent") and not p["spends"])
+    n_idle = len(procs) - n_spend - n_bots
     calls_total = sum(a["calls"] for a in d["apps"])
     last_call = min((a["last_call_min"] for a in d["apps"] if a["last_call_min"] is not None), default=None)
     nxt = min((r for r in d["routines"] if r.get("next_run_at")),
@@ -1081,7 +1092,8 @@ def render(d, interactive=False):
                 f'<td>{act_kill(p["pid"], interactive)}</td></tr>')
 
     spend_rows = "".join(proc_row(p) for p in procs if p["spends"])
-    idle_rows = "".join(proc_row(p) for p in procs if not p["spends"])
+    bot_rows = "".join(proc_row(p) for p in procs if p.get("agent") and not p["spends"])
+    idle_rows = "".join(proc_row(p) for p in procs if not p["spends"] and not p.get("agent"))
     empty = '<tr><td colspan="7" class="dimtxt">None.</td></tr>'
 
     # ---- recently stopped + retryable apps
@@ -1219,11 +1231,14 @@ def render(d, interactive=False):
   <section><h2><span class="hicon p">→</span> Next up · routine schedule <span class="count">next 5 of {len(d['routines'])}</span></h2>
     <div class="body nextup">{nu_html}</div></section>
 </div>
-<section><h2><span class="hicon g">⚙</span> Local processes <span class="count">{n_spend} with model calls · {n_idle} idle servers</span></h2>
+<section><h2><span class="hicon g">⚙</span> Local processes <span class="count">{n_spend} with model calls · {n_bots} agent bots · {n_idle} idle servers</span></h2>
 <div class="sec-scroll">
 <div class="grouphead">Making model calls (last 60 min)</div>
 <table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Uptime</th><th class="num">CPU</th><th>Port</th><th>Action</th></tr></thead>
 <tbody>{spend_rows or empty}</tbody></table>
+<div class="grouphead">Agent bots running now</div>
+<table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Uptime</th><th class="num">CPU</th><th>Port</th><th>Action</th></tr></thead>
+<tbody>{bot_rows or empty}</tbody></table>
 <div class="grouphead">Idle local servers (no model calls)</div>
 <table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Uptime</th><th class="num">CPU</th><th>Port</th><th>Action</th></tr></thead>
 <tbody>{idle_rows or empty}</tbody></table></div></section>
