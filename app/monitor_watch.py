@@ -736,9 +736,9 @@ def render_files(d, interactive=False):
             rows = '<tr><td colspan="4" class="dimtxt">Empty folder (or contents skipped by the monitor).</td></tr>'
         return rows
 
-    def scan_runnables():
-        """Every .command/.bat under the watched roots - files that launch programs.
-        Only the newest copy of each file name is kept."""
+    def scan_by_ext(exts, dedupe=True):
+        """Every file ending in exts under the watched roots, newest first.
+        dedupe keeps only the newest copy of each file name (for launchers)."""
         found = []
         for label, root, _d in FILE_WATCH:
             if not os.path.isdir(root):
@@ -749,7 +749,7 @@ def render_files(d, interactive=False):
                 if dirpath.count("/") - base >= TREE_MAX_DEPTH:
                     dirnames[:] = []
                 for name in filenames:
-                    if name.lower().endswith((".command", ".bat")):
+                    if name.lower().endswith(exts):
                         fpath = os.path.join(dirpath, name)
                         try:
                             st = os.stat(fpath)
@@ -759,13 +759,15 @@ def render_files(d, interactive=False):
                         except OSError:
                             pass
         found.sort(key=lambda x: -x["created"])
-        latest = {}
-        for x in found:
-            latest.setdefault(x["name"].lower(), x)
-        return list(latest.values())[:200]
+        if dedupe:
+            latest = {}
+            for x in found:
+                latest.setdefault(x["name"].lower(), x)
+            return list(latest.values())[:200]
+        return found[:200]
 
     run_rows = ""
-    for r in scan_runnables():
+    for r in scan_by_ext((".command", ".bat")):
         if not interactive:
             btn = f"<code>open {esc(r['path'].replace(HOME, '~'))}</code>"
         else:
@@ -780,6 +782,23 @@ def render_files(d, interactive=False):
                      f'<td>{btn}</td></tr>')
     if not run_rows:
         run_rows = '<tr><td colspan="5" class="dimtxt">No .command or .bat files in the watched folders.</td></tr>'
+
+    html_rows = ""
+    for r in scan_by_ext((".html", ".htm"), dedupe=False):
+        if not interactive:
+            btn = f"<code>open {esc(r['path'].replace(HOME, '~'))}</code>"
+        else:
+            jp = esc(r["path"]).replace("'", "\\'")
+            btn = f'<button class="btn btn-sm" onclick="act(\'open\',\'{jp}\')">Open</button>'
+        new = '<span class="b b-info">new</span>' if r["path"] in new_paths else ""
+        html_rows += (f'<tr><td><span class="kname">{esc(r["name"])}</span> {new}'
+                      f'<div class="path">{esc(r["path"].replace(HOME, "~"))}</div></td>'
+                      f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
+                      f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
+                      f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
+                      f'<td>{btn}</td></tr>')
+    if not html_rows:
+        html_rows = '<tr><td colspan="5" class="dimtxt">No .html files in the watched folders.</td></tr>'
 
     rows = ""
     for label, root, _depth in FILE_WATCH:
@@ -823,6 +842,10 @@ def render_files(d, interactive=False):
 <div class="sec-scroll">
 <table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
 <tbody>{run_rows}</tbody></table></div></section>
+<section><h2><span class="hicon a">◈</span> HTML pages <span class="count">.html files · Open shows them in your browser</span></h2>
+<div class="sec-scroll">
+<table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
+<tbody>{html_rows}</tbody></table></div></section>
 <section><h2><span class="hicon b">⌘</span> OpenBot Folders <span class="count">{stats['new']} new · {stats['dirs']} folders · {stats['files']} files · full history</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>Folder</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
