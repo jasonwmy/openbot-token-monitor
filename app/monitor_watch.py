@@ -690,20 +690,20 @@ def act_start(app, interactive):
     return f'<button class="btn" onclick="act(\'start\',\'{esc(app)}\')">Retry</button>'
 
 
-def paginate(items, param, anchor, cur, interactive, per_page=10):
+def paginate(items, param, anchor, cur, interactive, per_page=10, base=""):
     """Slice items for one page and build Prev/Next links plus a page picker
     that return to the section (anchor) instead of the page top."""
     total = len(items)
     pages = max(1, -(-total // per_page))
     page = min(max(1, int(cur or 1)), pages)
     prev_link = (f'<a class="btn" style="text-decoration:none" '
-                 f'href="/?{param}={page - 1}{anchor}">&#8249; Prev</a>') if interactive and page > 1 else ""
+                 f'href="{base}?{param}={page - 1}{anchor}">&#8249; Prev</a>') if interactive and page > 1 else ""
     next_link = (f'<a class="btn" style="text-decoration:none" '
-                 f'href="/?{param}={page + 1}{anchor}">Next &#8250;</a>') if interactive and page < pages else ""
+                 f'href="{base}?{param}={page + 1}{anchor}">Next &#8250;</a>') if interactive and page < pages else ""
     picker = ""
     if interactive and pages > 1:
         opts = "".join(
-            f'<option value="/?{param}={p}{anchor}"{" selected" if p == page else ""}>'
+            f'<option value="{base}?{param}={p}{anchor}"{" selected" if p == page else ""}>'
             f'Page {p} of {pages}</option>' for p in range(1, pages + 1))
         picker = (f'<select onchange="if(this.value) location.href=this.value" '
                   f'style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;'
@@ -767,13 +767,16 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
     new_paths = {e["path"] for e in files if e["new"]}
     aliases = load_display_names()
 
-    def name_btn(path, name):
+    def name_edit(path, name, disp):
+        """First-column display name — click to edit (a label only)."""
         if not interactive:
-            return ""
+            return f'<span class="kname">{disp}</span>'
         jp = esc(path).replace("'", "\\'")
-        nm = esc(name).replace("'", "\\'")
-        return (f'<button class="btn btn-sm" onclick="alias_name(\'{jp}\',\'{nm}\')" '
-                f'title="Give this file a clearer display name — the real file and every link stay untouched">Name</button>')
+        cur = esc(name).replace("'", "\\'")
+        return (f'<span class="kname" title="Click to give a clearer display name '
+                f'(label only — the real file and every link stay untouched)" '
+                f'style="cursor:pointer" onclick="alias_name(\'{jp}\',\'{cur}\')">{disp} '
+                f'<span style="color:#58a6ff;font-size:10px">✎</span></span>')
 
     def titled(path, name):
         """(display name, original-below) — the alias shows when the user named it."""
@@ -837,10 +840,10 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
             else:
                 stats["files"] += 1
                 disp, orig = titled(k["path"], k["name"])
-                rows += (f'<tr><td><span class="kname">{disp}</span> {new}{orig}</td>'
+                rows += (f'<tr><td>{name_edit(k["path"], k["name"], disp)} {new}{orig}</td>'
                          f'<td class="num dimtxt">{fmt_ts(k["created"])}</td>'
                          f'<td class="num dimtxt">{fmt_size(k["size"])}</td>'
-                         f'<td>{open_btn(k["path"], small=True)}{name_btn(k["path"], k["name"])}</td></tr>')
+                         f'<td>{open_btn(k["path"], small=True)}</td></tr>')
         if not rows:
             rows = '<tr><td colspan="4" class="dimtxt">Empty folder (or contents skipped by the monitor).</td></tr>'
         return rows
@@ -877,7 +880,7 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
 
     run_rows = ""
     run_list = scan_by_ext((".command", ".bat"))
-    for r in paginate(run_list, "run_page", "#commands", run_page, interactive)[0]:
+    for r in paginate(run_list, "run_page", "#commands", run_page, interactive, base="/files")[0]:
         if not interactive:
             btn = f"<code>open {esc(r['path'].replace(HOME, '~'))}</code>"
         else:
@@ -885,20 +888,20 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
             btn = f'<button class="btn btn-sm" onclick="act(\'open\',\'{jp}\')">Run</button>'
         new = '<span class="b b-info">new</span>' if r["path"] in new_paths else ""
         disp, orig = titled(r["path"], r["name"])
-        run_rows += (f'<tr><td><span class="kname">{disp}</span> {new}{orig}'
+        run_rows += (f'<tr><td>{name_edit(r["path"], r["name"], disp)} {new}{orig}'
                      f'<div class="path">{esc(r["path"].replace(HOME, "~"))}</div></td>'
                      f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
                      f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
                      f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
-                     f'<td>{btn}{name_btn(r["path"], r["name"])}</td></tr>')
+                     f'<td>{btn}</td></tr>')
     if not run_rows:
         run_rows = '<tr><td colspan="5" class="dimtxt">No .command or .bat files in the watched folders.</td></tr>'
     _, rpage, rpages, run_prev, run_next, run_picker = paginate(
-        run_list, "run_page", "#commands", run_page, interactive)
+        run_list, "run_page", "#commands", run_page, interactive, base="/files")
 
     html_rows = ""
     html_list = scan_by_ext((".html", ".htm"), dedupe=False)
-    for r in paginate(html_list, "html_page", "#html", html_page, interactive)[0]:
+    for r in paginate(html_list, "html_page", "#html", html_page, interactive, base="/files")[0]:
         if not interactive:
             btn = f"<code>open {esc(r['path'].replace(HOME, '~'))}</code>"
         else:
@@ -906,20 +909,20 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
             btn = f'<button class="btn btn-sm" onclick="act(\'open\',\'{jp}\')">Open</button>'
         new = '<span class="b b-info">new</span>' if r["path"] in new_paths else ""
         disp, orig = titled(r["path"], r["name"])
-        html_rows += (f'<tr><td><span class="kname">{disp}</span> {new}{orig}'
+        html_rows += (f'<tr><td>{name_edit(r["path"], r["name"], disp)} {new}{orig}'
                       f'<div class="path">{esc(r["path"].replace(HOME, "~"))}</div></td>'
                       f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
                       f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
                       f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
-                      f'<td>{btn}{name_btn(r["path"], r["name"])}</td></tr>')
+                      f'<td>{btn}</td></tr>')
     if not html_rows:
         html_rows = '<tr><td colspan="5" class="dimtxt">No .html files in the watched folders.</td></tr>'
     _, hpage, hpages, html_prev, html_next, html_picker = paginate(
-        html_list, "html_page", "#html", html_page, interactive)
+        html_list, "html_page", "#html", html_page, interactive, base="/files")
 
     docs_rows = ""
     docs_list = scan_by_ext((".xlsx", ".xls", ".csv", ".docx"), dedupe=False)
-    for r in paginate(docs_list, "docs_page", "#docs", docs_page, interactive)[0]:
+    for r in paginate(docs_list, "docs_page", "#docs", docs_page, interactive, base="/files")[0]:
         if not interactive:
             btn = f"<code>open {esc(r['path'].replace(HOME, '~'))}</code>"
         else:
@@ -927,21 +930,21 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
             btn = f'<button class="btn btn-sm" onclick="act(\'open\',\'{jp}\')">Open</button>'
         new = '<span class="b b-info">new</span>' if r["path"] in new_paths else ""
         disp, orig = titled(r["path"], r["name"])
-        docs_rows += (f'<tr><td><span class="kname">{disp}</span> {new}{orig}'
+        docs_rows += (f'<tr><td>{name_edit(r["path"], r["name"], disp)} {new}{orig}'
                       f'<div class="path">{esc(r["path"].replace(HOME, "~"))}</div></td>'
                       f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
                       f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
                       f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
-                      f'<td>{btn}{name_btn(r["path"], r["name"])}</td></tr>')
+                      f'<td>{btn}</td></tr>')
     if not docs_rows:
         docs_rows = '<tr><td colspan="5" class="dimtxt">No Excel, CSV or Word files in the watched folders.</td></tr>'
     _, dpage, dpages, docs_prev, docs_next, docs_picker = paginate(
-        docs_list, "docs_page", "#docs", docs_page, interactive)
+        docs_list, "docs_page", "#docs", docs_page, interactive, base="/files")
 
     folder_list = [(label, root, _depth) for label, root, _depth in FILE_WATCH
                    if os.path.isdir(root)]
     folders_shown, fpage, fpages, f_prev, f_next, f_picker = paginate(
-        folder_list, "folders_page", "#folders", folders_page, interactive)
+        folder_list, "folders_page", "#folders", folders_page, interactive, base="/files")
     rows = ""
     for label, root, _depth in folders_shown:
         stats["dirs"] += 1
@@ -982,7 +985,7 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
 <div class="sec-scroll">
 <table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
 <tbody>{run_rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{run_prev}{run_picker}<span class="dimtxt" style="font-size:12px">10 per page · Name gives a clearer display name, the real file stays untouched</span>{run_next}</div></div></section>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{run_prev}{run_picker}<span class="dimtxt" style="font-size:12px">10 per page</span>{run_next}</div></div></section>
 <section id="html"><h2><span class="hicon a">◈</span> HTML pages <span class="count">{len(html_list)} files · page {hpage} of {hpages} · Open shows them in your browser</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
@@ -1284,12 +1287,12 @@ def render(d, interactive=False, routines_page=1, stopped_page=1, agents_page=1)
             f'<td class="num dimtxt">—</td><td class="num dimtxt">—</td>'
             f'<td class="num dimtxt">—</td><td>{act_start(label, interactive)}</td></tr>')
     stopped_rows, spage, spages, s_prev, s_next, s_picker = paginate(
-        stopped_row_list, "stopped_page", "#stopped", stopped_page, interactive)
+        stopped_row_list, "stopped_page", "#stopped", stopped_page, interactive, base="/")
     stopped_rows = "".join(stopped_rows) if stopped_rows \
         else '<tr><td colspan="5" class="dimtxt">Nothing stopped yet.</td></tr>'
 
     agents_slice, apage, apages, a_prev, a_next, a_picker = paginate(
-        agents, "agents_page", "#agents", agents_page, interactive)
+        agents, "agents_page", "#agents", agents_page, interactive, base="/")
 
     # ---- agents table
     def agent_row(a):
@@ -1322,7 +1325,7 @@ def render(d, interactive=False, routines_page=1, stopped_page=1, agents_page=1)
 
     total_routines = len(d["routines"])
     routines_slice, page, pages, prev_link, next_link, picker = paginate(
-        d["routines"], "routines_page", "#routines", routines_page, interactive)
+        d["routines"], "routines_page", "#routines", routines_page, interactive, base="/")
 
     # ---- routines
     routine_rows = "".join(
