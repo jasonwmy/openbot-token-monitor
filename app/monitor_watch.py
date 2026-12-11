@@ -642,7 +642,7 @@ function pg(id, d){ PG[id] = (PG[id] || 1) + d; pgShow(id); }
 function pgSel(id, sel){ PG[id] = parseInt(sel.value, 10); pgShow(id); }
 document.querySelectorAll('tbody[id]').forEach(t => pgShow(t.id));
 function alias_name(path, old){
-  const nn = prompt('Display name for:\n' + old + '\n\nThe real file name and every link stay untouched — this saves a label only. Leave empty to remove the label.', '');
+  const nn = prompt('Display name for:\\n' + old + '\\n\\nThe real file name and every link stay untouched — this saves a label only. Leave empty to remove the label.', '');
   if (nn === null) return;
   fetch('/api/setname', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({path: path, name: nn})})
     .then(r => r.json()).then(j => {
@@ -776,7 +776,7 @@ def render_files(d, interactive=False, search=""):
                 f'title="Click to give this file a clearer display name (label only)" '
                 f'onclick="alias_name(\'{jp}\',\'{cur}\')">{label}</span>')
     stats = {"dirs": 0, "files": 0, "new": 0, "nodes": 0}
-    KID_HEAD = ('<table class="kids"><thead><tr><th>Name</th><th>Your name</th>'
+    KID_HEAD = ('<table class="kids"><thead><tr><th>Name</th>'
                 '<th class="num">Created</th>'
                 '<th class="num">Size</th><th></th></tr></thead><tbody>')
 
@@ -814,7 +814,6 @@ def render_files(d, interactive=False, search=""):
         srows = "".join(
             f'<tr><td><span class="kname">{esc(r["name"])}</span>'
             f'<div class="path">{esc(r["path"].replace(HOME, "~"))}</div></td>'
-            f'<td>{alias_cell(r["path"], r["name"])}</td>'
             f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
             f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
             f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
@@ -836,11 +835,11 @@ def render_files(d, interactive=False, search=""):
 {search_box}
 <section id="search"><h2><span class="hicon a">🔍</span> Search results <span class="count">"{esc(search)}" · {len(shown)} shown{more}</span></h2>
 <div class="sec-scroll">
-<table><thead><tr><th>File</th><th>Your name</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
+<table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
 <tbody id="search-t">{srows}</tbody></table>
 <div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('search-t',-1)">&#8249; Prev</button><select id="search-t-sel" onchange="pgSel('search-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('search-t',1)">Next &#8250;</button></div></div></section>
 <footer>
-  <span>Open opens the file in your default app; the Your name column saves a display label only — the real file and every link stay untouched.</span>
+  <span>Open opens the file in your default app — the real file name and every link stay untouched.</span>
   <span>All times {tz_label()} · this run {esc(d['generated'])}</span>
 </footer>
 </div>{script_tags(interactive)}</body></html>"""
@@ -892,14 +891,12 @@ def render_files(d, interactive=False, search=""):
                          f'<span class="kname">{esc(k["name"])}</span>'
                          f'<span class="b b-dim">folder · {k["n_items"]} items</span> {new}</span></summary>'
                          f'{KID_HEAD}{sub}</tbody></table></details></td>'
-                         f'<td>{alias_cell(k["path"], k["name"])}</td>'
                          f'<td class="num dimtxt">{fmt_ts(k["created"])}</td>'
                          f'<td class="num dimtxt">{fmt_size(k["gsz"])}</td>'
                          f'<td>{open_btn(k["path"], small=True)}</td></tr>')
             else:
                 stats["files"] += 1
                 rows += (f'<tr><td><span class="kname">{esc(k["name"])}</span> {new}</td>'
-                         f'<td>{alias_cell(k["path"], k["name"])}</td>'
                          f'<td class="num dimtxt">{fmt_ts(k["created"])}</td>'
                          f'<td class="num dimtxt">{fmt_size(k["size"])}</td>'
                          f'<td>{open_btn(k["path"], small=True)}</td></tr>')
@@ -946,9 +943,9 @@ def render_files(d, interactive=False, search=""):
             jp = esc(r["path"]).replace("'", "\\'")
             btn = f'<button class="btn btn-sm" onclick="act(\'open\',\'{jp}\')">Run</button>'
         new = '<span class="b b-info">new</span>' if r["path"] in new_paths else ""
-        run_rows += (f'<tr><td><span class="kname">{esc(r["name"])}</span> {new}'
+        run_rows += (f'<tr><td>{alias_cell(r["path"], r["name"])}</td>'
+                     f'<td><span class="kname">{esc(r["name"])}</span> {new}'
                      f'<div class="path">{esc(r["path"].replace(HOME, "~"))}</div></td>'
-                     f'<td>{alias_cell(r["path"], r["name"])}</td>'
                      f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
                      f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
                      f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
@@ -967,7 +964,6 @@ def render_files(d, interactive=False, search=""):
         new = '<span class="b b-info">new</span>' if r["path"] in new_paths else ""
         html_rows += (f'<tr><td><span class="kname">{esc(r["name"])}</span> {new}'
                       f'<div class="path">{esc(r["path"].replace(HOME, "~"))}</div></td>'
-                      f'<td>{alias_cell(r["path"], r["name"])}</td>'
                       f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
                       f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
                       f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
@@ -986,7 +982,6 @@ def render_files(d, interactive=False, search=""):
         new = '<span class="b b-info">new</span>' if r["path"] in new_paths else ""
         docs_rows += (f'<tr><td><span class="kname">{esc(r["name"])}</span> {new}'
                       f'<div class="path">{esc(r["path"].replace(HOME, "~"))}</div></td>'
-                      f'<td>{alias_cell(r["path"], r["name"])}</td>'
                       f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
                       f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
                       f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
@@ -1035,17 +1030,17 @@ def render_files(d, interactive=False, search=""):
 {search_box}
 <section id="commands"><h2><span class="hicon r">▶</span> Runnable commands <span class="count">{len(run_list)} files · Run launches them</span></h2>
 <div class="sec-scroll">
-<table><thead><tr><th>File</th><th>Your name</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
+<table><thead><tr><th>Name</th><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
 <tbody id="run-t">{run_rows}</tbody></table>
 <div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('run-t',-1)">&#8249; Prev</button><select id="run-t-sel" onchange="pgSel('run-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('run-t',1)">Next &#8250;</button></div></div></section>
 <section id="html"><h2><span class="hicon a">◈</span> HTML pages <span class="count">{len(html_list)} files · Open shows them in your browser</span></h2>
 <div class="sec-scroll">
-<table><thead><tr><th>File</th><th>Your name</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
+<table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
 <tbody id="html-t">{html_rows}</tbody></table>
 <div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('html-t',-1)">&#8249; Prev</button><select id="html-t-sel" onchange="pgSel('html-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('html-t',1)">Next &#8250;</button></div></div></section>
 <section id="docs"><h2><span class="hicon g">▤</span> Documents <span class="count">{len(docs_list)} Excel · CSV · Word files</span></h2>
 <div class="sec-scroll">
-<table><thead><tr><th>File</th><th>Your name</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
+<table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
 <tbody id="docs-t">{docs_rows}</tbody></table>
 <div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('docs-t',-1)">&#8249; Prev</button><select id="docs-t-sel" onchange="pgSel('docs-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('docs-t',1)">Next &#8250;</button></div></div></section>
 <section id="folders"><h2><span class="hicon b">⌘</span> OpenBot Folders <span class="count">{stats['new']} new · {stats['dirs']} folders · {stats['files']} files</span></h2>
