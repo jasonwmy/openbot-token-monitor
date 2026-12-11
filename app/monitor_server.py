@@ -126,9 +126,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.split("?")[0] in ("/", "/index.html"):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             d = ow.collect()
-            html = ow.render(d, interactive=True, routines_page=_page("routines_page"),
-                             stopped_page=_page("stopped_page"),
-                             agents_page=_page("agents_page")).encode()
+            html = ow.render(d, interactive=True, routines_page=_page(qs, "routines_page"),
+                             stopped_page=_page(qs, "stopped_page"),
+                             agents_page=_page(qs, "agents_page")).encode()
             return self._send(200, html, "text/html")
         if self.path.split("?")[0] == "/files":
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)

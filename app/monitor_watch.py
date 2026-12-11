@@ -691,8 +691,8 @@ def act_start(app, interactive):
 
 
 def paginate(items, param, anchor, cur, interactive, per_page=10):
-    """Slice items for one page and build Prev/Next links that return to the
-    section (anchor) instead of the page top."""
+    """Slice items for one page and build Prev/Next links plus a page picker
+    that return to the section (anchor) instead of the page top."""
     total = len(items)
     pages = max(1, -(-total // per_page))
     page = min(max(1, int(cur or 1)), pages)
@@ -700,7 +700,15 @@ def paginate(items, param, anchor, cur, interactive, per_page=10):
                  f'href="/?{param}={page - 1}{anchor}">&#8249; Prev</a>') if interactive and page > 1 else ""
     next_link = (f'<a class="btn" style="text-decoration:none" '
                  f'href="/?{param}={page + 1}{anchor}">Next &#8250;</a>') if interactive and page < pages else ""
-    return items[(page - 1) * per_page: page * per_page], page, pages, prev_link, next_link
+    picker = ""
+    if interactive and pages > 1:
+        opts = "".join(
+            f'<option value="/?{param}={p}{anchor}"{" selected" if p == page else ""}>'
+            f'Page {p} of {pages}</option>' for p in range(1, pages + 1))
+        picker = (f'<select onchange="if(this.value) location.href=this.value" '
+                  f'style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;'
+                  f'background:#21262d;color:#e8edf4;font-size:12px">{opts}</select>')
+    return items[(page - 1) * per_page: page * per_page], page, pages, prev_link, next_link, picker
 
 
 FILENAMES_JSON = os.path.join(DATA, "file-names.json")
@@ -885,7 +893,7 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
                      f'<td>{btn}{name_btn(r["path"], r["name"])}</td></tr>')
     if not run_rows:
         run_rows = '<tr><td colspan="5" class="dimtxt">No .command or .bat files in the watched folders.</td></tr>'
-    _, rpage, rpages, run_prev, run_next = paginate(
+    _, rpage, rpages, run_prev, run_next, run_picker = paginate(
         run_list, "run_page", "#commands", run_page, interactive)
 
     html_rows = ""
@@ -906,7 +914,7 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
                       f'<td>{btn}{name_btn(r["path"], r["name"])}</td></tr>')
     if not html_rows:
         html_rows = '<tr><td colspan="5" class="dimtxt">No .html files in the watched folders.</td></tr>'
-    _, hpage, hpages, html_prev, html_next = paginate(
+    _, hpage, hpages, html_prev, html_next, html_picker = paginate(
         html_list, "html_page", "#html", html_page, interactive)
 
     docs_rows = ""
@@ -927,12 +935,12 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
                       f'<td>{btn}{name_btn(r["path"], r["name"])}</td></tr>')
     if not docs_rows:
         docs_rows = '<tr><td colspan="5" class="dimtxt">No Excel, CSV or Word files in the watched folders.</td></tr>'
-    _, dpage, dpages, docs_prev, docs_next = paginate(
+    _, dpage, dpages, docs_prev, docs_next, docs_picker = paginate(
         docs_list, "docs_page", "#docs", docs_page, interactive)
 
     folder_list = [(label, root, _depth) for label, root, _depth in FILE_WATCH
                    if os.path.isdir(root)]
-    folders_shown, fpage, fpages, f_prev, f_next = paginate(
+    folders_shown, fpage, fpages, f_prev, f_next, f_picker = paginate(
         folder_list, "folders_page", "#folders", folders_page, interactive)
     rows = ""
     for label, root, _depth in folders_shown:
@@ -974,22 +982,22 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
 <div class="sec-scroll">
 <table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
 <tbody>{run_rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{run_prev}<span class="dimtxt" style="font-size:12px">10 per page · Name gives a clearer display name, the real file stays untouched</span>{run_next}</div></div></section>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{run_prev}{run_picker}<span class="dimtxt" style="font-size:12px">10 per page · Name gives a clearer display name, the real file stays untouched</span>{run_next}</div></div></section>
 <section id="html"><h2><span class="hicon a">◈</span> HTML pages <span class="count">{len(html_list)} files · page {hpage} of {hpages} · Open shows them in your browser</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
 <tbody>{html_rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{html_prev}<span class="dimtxt" style="font-size:12px">10 per page</span>{html_next}</div></div></section>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{html_prev}{html_picker}<span class="dimtxt" style="font-size:12px">10 per page</span>{html_next}</div></div></section>
 <section id="docs"><h2><span class="hicon g">▤</span> Documents <span class="count">{len(docs_list)} Excel · CSV · Word files · page {dpage} of {dpages}</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
 <tbody>{docs_rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{docs_prev}<span class="dimtxt" style="font-size:12px">10 per page</span>{docs_next}</div></div></section>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{docs_prev}{docs_picker}<span class="dimtxt" style="font-size:12px">10 per page</span>{docs_next}</div></div></section>
 <section id="folders"><h2><span class="hicon b">⌘</span> OpenBot Folders <span class="count">{stats['new']} new · {stats['dirs']} folders · {stats['files']} files · page {fpage} of {fpages}</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>Folder</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
 <tbody>{rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{f_prev}<span class="dimtxt" style="font-size:12px">10 per page</span>{f_next}</div></div></section>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{f_prev}{f_picker}<span class="dimtxt" style="font-size:12px">10 per page</span>{f_next}</div></div></section>
 <footer>
   <span>Open opens the folder in Finder (or the file in its default app); only paths under your configured watch roots are allowed.</span>
   <span>All times {tz_label()} · this run {esc(d['generated'])}</span>
@@ -1275,12 +1283,12 @@ def render(d, interactive=False, routines_page=1, stopped_page=1, agents_page=1)
             f'<div class="path">not seen running since tracking began</div></td>'
             f'<td class="num dimtxt">—</td><td class="num dimtxt">—</td>'
             f'<td class="num dimtxt">—</td><td>{act_start(label, interactive)}</td></tr>')
-    stopped_rows, spage, spages, s_prev, s_next = paginate(
+    stopped_rows, spage, spages, s_prev, s_next, s_picker = paginate(
         stopped_row_list, "stopped_page", "#stopped", stopped_page, interactive)
     stopped_rows = "".join(stopped_rows) if stopped_rows \
         else '<tr><td colspan="5" class="dimtxt">Nothing stopped yet.</td></tr>'
 
-    agents_slice, apage, apages, a_prev, a_next = paginate(
+    agents_slice, apage, apages, a_prev, a_next, a_picker = paginate(
         agents, "agents_page", "#agents", agents_page, interactive)
 
     # ---- agents table
@@ -1313,7 +1321,7 @@ def render(d, interactive=False, routines_page=1, stopped_page=1, agents_page=1)
     agent_rows = "".join(agent_row(a) for a in agents_slice)
 
     total_routines = len(d["routines"])
-    routines_slice, page, pages, prev_link, next_link = paginate(
+    routines_slice, page, pages, prev_link, next_link, picker = paginate(
         d["routines"], "routines_page", "#routines", routines_page, interactive)
 
     # ---- routines
@@ -1424,17 +1432,17 @@ def render(d, interactive=False, routines_page=1, stopped_page=1, agents_page=1)
 <div class="sec-scroll">
 <table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Stopped</th><th>Action</th></tr></thead>
 <tbody>{stopped_rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{s_prev}<span class="dimtxt" style="font-size:12px">10 per page</span>{s_next}</div></div></section>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{s_prev}{s_picker}<span class="dimtxt" style="font-size:12px">10 per page</span>{s_next}</div></div></section>
 <section id="agents"><h2><span class="hicon a">◍</span> OpenBot agents <span class="count">{len(agents)} · sorted by 24h tokens · page {apage} of {apages}</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>Agent</th><th>Model</th><th style="text-align:right">24h tokens</th><th style="text-align:right">Last hour</th><th style="text-align:right">Turns 24h</th><th>Last active</th><th>State</th></tr></thead>
 <tbody>{agent_rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{a_prev}<span class="dimtxt" style="font-size:12px">10 per page</span>{a_next}</div></div></section>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{a_prev}{a_picker}<span class="dimtxt" style="font-size:12px">10 per page</span>{a_next}</div></div></section>
 <section id="routines"><h2><span class="hicon r">⏱</span> Active routines <span class="count">{total_routines} scheduled · page {page} of {pages}</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>Routine</th><th>Agent</th><th>Schedule</th><th>Next run</th><th>Last status</th></tr></thead>
 <tbody>{routine_rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{prev_link}<span class="dimtxt" style="font-size:12px">10 per page</span>{next_link}</div></div></section>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{prev_link}{picker}<span class="dimtxt" style="font-size:12px">10 per page</span>{next_link}</div></div></section>
 <section><h2><span class="hicon b">⌘</span> Apps that call models <span class="count">{len(d['apps'])} tracked</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>App</th><th class="num">Calls</th><th class="num">Last call</th><th>Last run</th><th>Providers</th><th>Keys</th><th>State</th></tr></thead>
