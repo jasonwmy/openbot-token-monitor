@@ -641,6 +641,37 @@ function pgShow(id){
 function pg(id, d){ PG[id] = (PG[id] || 1) + d; pgShow(id); }
 function pgSel(id, sel){ PG[id] = parseInt(sel.value, 10); pgShow(id); }
 document.querySelectorAll('tbody[id]').forEach(t => pgShow(t.id));
+let SQ_TIMER = null;
+function liveSearch(){
+  const q = document.getElementById('fileq').value.trim();
+  const sec = document.getElementById('search');
+  if (!q){ sec.style.display = 'none'; return; }
+  fetch('/api/search?q=' + encodeURIComponent(q))
+    .then(r => r.json()).then(j => {
+      const tb = document.getElementById('search-t');
+      const rs = j.results || [];
+      tb.innerHTML = rs.length ? '' : '<tr><td colspan="5" class="dimtxt">No files matching that name.</td></tr>';
+      rs.forEach(r => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = '<td><span class="kname">' + r.n + '</span><div class="path">' + r.p + '</div></td>'
+          + '<td>' + r.l + '</td><td class="num dimtxt">' + r.c + '</td><td class="num dimtxt">' + r.s + '</td>'
+          + '<td><button class="btn btn-sm" data-open="' + r.p.replace(/"/g, '&quot;') + '">Open</button></td>';
+        tb.appendChild(tr);
+      });
+      document.getElementById('search-count').textContent = j.q + ' · ' + rs.length + ' shown' + (j.total > 300 ? ' of ' + j.total + ' found' : '');
+      sec.style.display = '';
+      PG['search-t'] = 1; pgShow('search-t');
+    }).catch(() => {});
+}
+document.addEventListener('input', e => {
+  if (e.target.id !== 'fileq') return;
+  clearTimeout(SQ_TIMER); SQ_TIMER = setTimeout(liveSearch, 250);
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-open]');
+  if (b) act('open', b.getAttribute('data-open'));
+});
+if (document.getElementById('fileq') && document.getElementById('fileq').value.trim()) liveSearch();
 function alias_name(path, old){
   const nn = prompt('Display name for:\\n' + old + '\\n\\nThe real file name and every link stay untouched — this saves a label only. Leave empty to remove the label.', '');
   if (nn === null) return;
@@ -691,6 +722,39 @@ def tok(n):
 
 def fmt_ts(epoch):
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(epoch)) if epoch else "—"
+
+
+def file_search(needle):
+    """Every file whose name contains needle under the watched roots, newest
+    first (max 300). Returns JSON-ready rows with pre-escaped HTML fields."""
+    needle = (needle or "").strip().lower()
+    if not needle:
+        return [], 0
+    found = []
+    for label, root, _depth in FILE_WATCH:
+        if not os.path.isdir(root):
+            continue
+        base_depth = root.rstrip("/").count("/")
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [x for x in dirnames if x not in FILE_SKIP]
+            if dirpath.count("/") - base_depth >= TREE_MAX_DEPTH:
+                dirnames[:] = []
+            for name in filenames:
+                if needle in name.lower():
+                    p = os.path.join(dirpath, name)
+                    try:
+                        st = os.stat(p)
+                        found.append({"path": p, "name": name, "label": label,
+                                      "created": getattr(st, "st_birthtime", st.st_mtime),
+                                      "size": st.st_size})
+                    except OSError:
+                        pass
+    found.sort(key=lambda x: -x["created"])
+    rows = [{"n": esc(r["name"]), "p": esc(r["path"].replace(HOME, "~")),
+             "l": badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim"),
+             "c": fmt_ts(r["created"]), "s": fmt_size(r["size"])}
+            for r in found[:300]]
+    return rows, len(found)
 
 
 def act_kill(pid, interactive):
@@ -781,68 +845,11 @@ def render_files(d, interactive=False, search=""):
                 '<th class="num">Size</th><th></th></tr></thead><tbody>')
 
     search = (search or "").strip()
-    search_box = (f'<form method="get" action="/files" style="display:flex;gap:8px;margin-bottom:16px">'
-                  f'<input type="search" name="search" value="{esc(search)}" '
-                  f'placeholder="Search file names across watched folders…" '
+    search_box = (f'<div style="display:flex;gap:8px;margin-bottom:16px">'
+                  f'<input type="search" id="fileq" value="{esc(search)}" '
+                  f'placeholder="Search file names across watched folders — results appear as you type…" '
                   f'style="flex:1;padding:9px 14px;border-radius:9px;border:1px solid #28303f;'
-                  f'background:#0d1119;color:#e8edf4;font-size:13.5px">'
-                  f'<button class="btn" type="submit">Search</button></form>')
-
-    if search:
-        needle = search.lower()
-        found = []
-        for label, root, _depth in FILE_WATCH:
-            if not os.path.isdir(root):
-                continue
-            base_depth = root.rstrip("/").count("/")
-            for dirpath, dirnames, filenames in os.walk(root):
-                dirnames[:] = [x for x in dirnames if x not in FILE_SKIP]
-                if dirpath.count("/") - base_depth >= TREE_MAX_DEPTH:
-                    dirnames[:] = []
-                for name in filenames:
-                    if needle in name.lower():
-                        p = os.path.join(dirpath, name)
-                        try:
-                            st = os.stat(p)
-                            found.append({"path": p, "name": name, "label": label,
-                                          "created": getattr(st, "st_birthtime", st.st_mtime),
-                                          "size": st.st_size})
-                        except OSError:
-                            pass
-        found.sort(key=lambda x: -x["created"])
-        shown = found[:300]
-        srows = "".join(
-            f'<tr><td><span class="kname">{esc(r["name"])}</span>'
-            f'<div class="path">{esc(r["path"].replace(HOME, "~"))}</div></td>'
-            f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
-            f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
-            f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
-            f'<td>{open_btn(r["path"], small=True)}</td></tr>'
-            for r in shown)
-        srows = srows or '<tr><td colspan="6" class="dimtxt">No files matching that name.</td></tr>'
-        more = "" if len(found) <= 300 else f" of {len(found)} found"
-        return f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenBot Monitor · Files &amp; folders</title>
-<style>{CSS}</style></head>
-<body><div class="wrap">
-{nav("files", interactive)}
-<header class="top">
-  <div class="brand"><h1>Files &amp; folders
-    <small>searching every file name under your watched folders</small></h1></div>
-</header>
-{search_box}
-<section id="search"><h2><span class="hicon a">🔍</span> Search results <span class="count">"{esc(search)}" · {len(shown)} shown{more}</span></h2>
-<div class="sec-scroll">
-<table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
-<tbody id="search-t">{srows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('search-t',-1)">&#8249; Prev</button><select id="search-t-sel" onchange="pgSel('search-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('search-t',1)">Next &#8250;</button></div></div></section>
-<footer>
-  <span>Open opens the file in your default app — the real file name and every link stay untouched.</span>
-  <span>All times {tz_label()} · this run {esc(d['generated'])}</span>
-</footer>
-</div>{script_tags(interactive)}</body></html>"""
+                  f'background:#0d1119;color:#e8edf4;font-size:13.5px">')
 
 
     def rows_for(path, depth):
@@ -1049,6 +1056,11 @@ def render_files(d, interactive=False, search=""):
 <table><thead><tr><th>Folder</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
 <tbody id="folders-t">{rows}</tbody></table>
 <div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('folders-t',-1)">&#8249; Prev</button><select id="folders-t-sel" onchange="pgSel('folders-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('folders-t',1)">Next &#8250;</button></div></div></section>
+<section id="search" style="display:none"><h2><span class="hicon a">🔍</span> Search results <span class="count" id="search-count"></span></h2>
+<div class="sec-scroll">
+<table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
+<tbody id="search-t"></tbody></table>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('search-t',-1)">&#8249; Prev</button><select id="search-t-sel" onchange="pgSel('search-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('search-t',1)">Next &#8250;</button></div></div></section>
 <footer>
   <span>Open opens the folder in Finder (or the file in its default app); only paths under your configured watch roots are allowed.</span>
   <span>All times {tz_label()} · this run {esc(d['generated'])}</span>

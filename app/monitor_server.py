@@ -132,6 +132,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, html, "text/html")
         if self.path == "/api/health":
             return self._json({"ok": True})
+        if self.path.startswith("/api/search"):
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            needle = str((q.get("q") or [""])[0])[:80]
+            rows, total = ow.file_search(needle)
+            return self._json({"ok": True, "q": needle, "results": rows, "total": total})
         if self.path.startswith("/api/export/download"):
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             name = os.path.basename((q.get("file") or [""])[0])
