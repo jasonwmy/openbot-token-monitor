@@ -103,6 +103,13 @@ EXPORT_LOCK = {"running": False}
 IMPORT_LOCK = {"running": False}
 
 
+def _page(qs, name):
+    try:
+        return int((qs.get(name) or [1])[0])
+    except ValueError:
+        return 1
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="application/json"):
         self.send_response(code)
@@ -118,20 +125,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.split("?")[0] in ("/", "/index.html"):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-
-            def _page(name):
-                try:
-                    return int((qs.get(name) or [1])[0])
-                except ValueError:
-                    return 1
             d = ow.collect()
             html = ow.render(d, interactive=True, routines_page=_page("routines_page"),
                              stopped_page=_page("stopped_page"),
                              agents_page=_page("agents_page")).encode()
             return self._send(200, html, "text/html")
-        if self.path == "/files":
+        if self.path.split("?")[0] == "/files":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             d = ow.collect()
-            html = ow.render_files(d, interactive=True).encode()
+            html = ow.render_files(d, interactive=True, run_page=_page(qs, "run_page"),
+                                   html_page=_page(qs, "html_page"),
+                                   docs_page=_page(qs, "docs_page"),
+                                   folders_page=_page(qs, "folders_page")).encode()
             return self._send(200, html, "text/html")
         if self.path == "/saved":
             d = ow.collect()
@@ -165,6 +170,21 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(n) or b"{}")
         except ValueError:
             return self._json({"ok": False, "error": "bad json"}, 400)
+
+        if self.path == "/api/setname":
+            path = str(body.get("path") or "")
+            name = str(body.get("name") or "").strip()
+            real = os.path.realpath(os.path.expanduser(path))
+            if not any(real == p or real.startswith(p + os.sep) for p in ow.WATCH_ROOTS):
+                return self._json({"ok": False, "error": "path not allowed"}, 403)
+            if not os.path.exists(real):
+                return self._json({"ok": False, "error": "file does not exist"}, 404)
+            saved = ow.save_display_name(path, name)
+            with open(KILLLOG, "a") as f:
+                f.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                                    "display_name": name or "(removed)",
+                                    "for": saved, "by": "dashboard"}) + "\n")
+            return self._json({"ok": True, "name": name})
 
         if self.path == "/api/export":
             return self._export()
