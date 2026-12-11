@@ -116,9 +116,14 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj).encode())
 
     def do_GET(self):
-        if self.path in ("/", "/index.html"):
+        if self.path.split("?")[0] in ("/", "/index.html"):
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            try:
+                routines_page = int((qs.get("routines_page") or [1])[0])
+            except ValueError:
+                routines_page = 1
             d = ow.collect()
-            html = ow.render(d, interactive=True).encode()
+            html = ow.render(d, interactive=True, routines_page=routines_page).encode()
             return self._send(200, html, "text/html")
         if self.path == "/files":
             d = ow.collect()

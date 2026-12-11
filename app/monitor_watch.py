@@ -15,7 +15,7 @@ import sqlite3
 import subprocess
 import time
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -326,7 +326,12 @@ def collect():
             r["schedule"] = "?"
 
     runs = q("""SELECT routine_name, agent_id, status, scheduled_for, error
-                FROM projection_routine_runs ORDER BY scheduled_for DESC LIMIT 12""")
+                FROM projection_routine_runs ORDER BY scheduled_for DESC LIMIT 300""")
+    # keep only today's and yesterday's runs (local time)
+    day_now = now.astimezone().date()
+    day_yes = day_now - timedelta(days=1)
+    runs = [r for r in runs
+            if _iso(r["scheduled_for"]) and _iso(r["scheduled_for"]).astimezone().date() in (day_now, day_yes)]
     live_runs = q("""SELECT routine_name, agent_id, status FROM projection_routine_runs
                      WHERE status IN ('running','queued')""")
 
@@ -1061,7 +1066,7 @@ def render_inventory(d, interactive=False):
 </div>{script_tags(interactive)}</body></html>"""
 
 
-def render(d, interactive=False):
+def render(d, interactive=False, routines_page=1):
     # ---- header stats
     agents = sorted(d["agents"], key=lambda a: -a["tok_day"])
     tot_day = sum(a["tok_day"] for a in agents)
@@ -1197,13 +1202,24 @@ def render(d, interactive=False):
 
     agent_rows = "".join(agent_row(a) for a in agents)
 
+    # ---- routines: 10 per page with prev/next
+    per_page = 10
+    total_routines = len(d["routines"])
+    pages = max(1, -(-total_routines // per_page))
+    page = min(max(1, int(routines_page or 1)), pages)
+    routines_slice = d["routines"][(page - 1) * per_page: page * per_page]
+    prev_link = (f'<a class="btn" style="text-decoration:none" '
+                 f'href="/?routines_page={page - 1}">&#8249; Prev</a>') if interactive and page > 1 else ""
+    next_link = (f'<a class="btn" style="text-decoration:none" '
+                 f'href="/?routines_page={page + 1}">Next &#8250;</a>') if interactive and page < pages else ""
+
     # ---- routines
     routine_rows = "".join(
         f'<tr><td><span class="nm">{esc(r["name"])}</span></td><td class="dimtxt">{esc(r["agent"] or r["agent_id"][:8])}</td>'
         f'<td>{badge(r["schedule"], "b-info" if any(k in r["schedule"] for k in ("hourly", "every")) else "b-dim")}</td>'
         f'<td class="num">{iso_local(r["next_run_at"])} <span class="dimtxt">· {esc(in_rel(r["next_run_at"]))}</span></td>'
         f'<td>{badge(r["last_status"] or "first run pending", "ok" if r["last_status"] == "succeeded" else "warn")}</td></tr>'
-        for r in d["routines"]) or '<tr><td colspan="5" class="dimtxt">No active routines.</td></tr>'
+        for r in routines_slice) or '<tr><td colspan="5" class="dimtxt">No active routines.</td></tr>'
 
     # ---- apps
     def fmt_dur(secs):
@@ -1257,7 +1273,7 @@ def render(d, interactive=False):
         f'<td><span class="nm">{esc(r["routine_name"])}</span>'
         + (f'<div class="err">{esc(r["error"])}</div>' if r.get("error") else "") +
         f'</td><td>{badge(r["status"], "ok" if r["status"] == "succeeded" else "hot")}</td></tr>'
-        for r in d["runs"])
+        for r in d["runs"]) or '<tr><td colspan="3" class="dimtxt">No runs today or yesterday.</td></tr>'
 
     refresh = f" · auto-refresh {iso_local(d.get('watch_next'), '%H:%M')} ({esc(in_rel(d.get('watch_next')))})" \
         if d.get("watch_next") else ""
@@ -1309,15 +1325,16 @@ def render(d, interactive=False):
 <div class="sec-scroll">
 <table><thead><tr><th>Agent</th><th>Model</th><th style="text-align:right">24h tokens</th><th style="text-align:right">Last hour</th><th style="text-align:right">Turns 24h</th><th>Last active</th><th>State</th></tr></thead>
 <tbody>{agent_rows}</tbody></table></div></section>
-<section><h2><span class="hicon r">⏱</span> Active routines <span class="count">{len(d['routines'])} scheduled</span></h2>
+<section><h2><span class="hicon r">⏱</span> Active routines <span class="count">{total_routines} scheduled · page {page} of {pages}</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>Routine</th><th>Agent</th><th>Schedule</th><th>Next run</th><th>Last status</th></tr></thead>
-<tbody>{routine_rows}</tbody></table></div></section>
+<tbody>{routine_rows}</tbody></table>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{prev_link}<span class="dimtxt" style="font-size:12px">10 per page</span>{next_link}</div></div></section>
 <section><h2><span class="hicon b">⌘</span> Apps that call models <span class="count">{len(d['apps'])} tracked</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>App</th><th class="num">Calls</th><th class="num">Last call</th><th>Last run</th><th>Providers</th><th>Keys</th><th>State</th></tr></thead>
 <tbody>{app_rows}</tbody></table></div></section>
-<section><h2><span class="hicon r">≡</span> Recent routine runs <span class="count">last {len(d['runs'])} · {failed} failed</span></h2>
+<section><h2><span class="hicon r">≡</span> Recent routine runs <span class="count">today &amp; yesterday · {len(d['runs'])} runs · {failed} failed</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th style="width:150px">When</th><th>Routine</th><th>Status</th></tr></thead>
 <tbody>{run_rows}</tbody></table></div></section>
