@@ -103,13 +103,6 @@ EXPORT_LOCK = {"running": False}
 IMPORT_LOCK = {"running": False}
 
 
-def _page(qs, name):
-    try:
-        return int((qs.get(name) or [1])[0])
-    except ValueError:
-        return 1
-
-
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="application/json"):
         self.send_response(code)
@@ -124,19 +117,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.split("?")[0] in ("/", "/index.html"):
-            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             d = ow.collect()
-            html = ow.render(d, interactive=True, routines_page=_page(qs, "routines_page"),
-                             stopped_page=_page(qs, "stopped_page"),
-                             agents_page=_page(qs, "agents_page")).encode()
+            html = ow.render(d, interactive=True).encode()
             return self._send(200, html, "text/html")
         if self.path.split("?")[0] == "/files":
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            search = str((qs.get("search") or [""])[0]).strip()[:80]
             d = ow.collect()
-            html = ow.render_files(d, interactive=True, run_page=_page(qs, "run_page"),
-                                   html_page=_page(qs, "html_page"),
-                                   docs_page=_page(qs, "docs_page"),
-                                   folders_page=_page(qs, "folders_page")).encode()
+            html = ow.render_files(d, interactive=True, search=search).encode()
             return self._send(200, html, "text/html")
         if self.path == "/saved":
             d = ow.collect()
@@ -243,6 +231,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "error": "path not allowed"}, 403)
             if not os.path.exists(real):
                 return self._json({"ok": False, "error": "path does not exist"}, 404)
+            if os.path.isfile(real) and real.lower().endswith((".command", ".sh")) \
+                    and not os.access(real, os.X_OK):
+                os.chmod(real, 0o755)
             subprocess.Popen(["open", real])
             return self._json({"ok": True, "opened": real})
 

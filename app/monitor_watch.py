@@ -624,6 +624,23 @@ function act(kind, target, label){
     })
     .catch(e => flash(false, '\u2717 Failed: ' + e));
 }
+const PG = {};
+function pgShow(id){
+  const rows = document.querySelectorAll('#' + id + ' tr');
+  const per = 10, pages = Math.max(1, Math.ceil(rows.length / per));
+  PG[id] = Math.min(Math.max(1, PG[id] || 1), pages);
+  rows.forEach((tr, i) => { tr.style.display = (Math.floor(i / per) + 1) === PG[id] ? '' : 'none'; });
+  const lbl = document.getElementById(id + '-lbl');
+  if (lbl) lbl.textContent = 'Page ' + PG[id] + ' of ' + pages;
+  const sel = document.getElementById(id + '-sel');
+  if (sel) { sel.innerHTML = ''; for (let p = 1; p <= pages; p++) {
+    const o = document.createElement('option'); o.value = p;
+    o.textContent = 'Page ' + p + ' of ' + pages;
+    if (p === PG[id]) o.selected = true; sel.appendChild(o); } }
+}
+function pg(id, d){ PG[id] = (PG[id] || 1) + d; pgShow(id); }
+function pgSel(id, sel){ PG[id] = parseInt(sel.value, 10); pgShow(id); }
+document.querySelectorAll('tbody[id]').forEach(t => pgShow(t.id));
 function alias_name(path, old){
   const nn = prompt('Display name for:\n' + old + '\n\nThe real file name and every link stay untouched — this saves a label only. Leave empty to remove the label.', '');
   if (nn === null) return;
@@ -690,27 +707,6 @@ def act_start(app, interactive):
     return f'<button class="btn" onclick="act(\'start\',\'{esc(app)}\')">Retry</button>'
 
 
-def paginate(items, param, anchor, cur, interactive, per_page=10, base=""):
-    """Slice items for one page and build Prev/Next links plus a page picker
-    that return to the section (anchor) instead of the page top."""
-    total = len(items)
-    pages = max(1, -(-total // per_page))
-    page = min(max(1, int(cur or 1)), pages)
-    prev_link = (f'<a class="btn" style="text-decoration:none" '
-                 f'href="{base}?{param}={page - 1}{anchor}">&#8249; Prev</a>') if interactive and page > 1 else ""
-    next_link = (f'<a class="btn" style="text-decoration:none" '
-                 f'href="{base}?{param}={page + 1}{anchor}">Next &#8250;</a>') if interactive and page < pages else ""
-    picker = ""
-    if interactive and pages > 1:
-        opts = "".join(
-            f'<option value="{base}?{param}={p}{anchor}"{" selected" if p == page else ""}>'
-            f'Page {p} of {pages}</option>' for p in range(1, pages + 1))
-        picker = (f'<select onchange="if(this.value) location.href=this.value" '
-                  f'style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;'
-                  f'background:#21262d;color:#e8edf4;font-size:12px">{opts}</select>')
-    return items[(page - 1) * per_page: page * per_page], page, pages, prev_link, next_link, picker
-
-
 FILENAMES_JSON = os.path.join(DATA, "file-names.json")
 
 
@@ -736,7 +732,7 @@ def save_display_name(path, name):
     return path
 
 
-def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, folders_page=1):
+def render_files(d, interactive=False, search=""):
     def fmt_ts(epoch):
         return time.strftime("%Y-%m-%d %H:%M", time.localtime(epoch)) if epoch else "—"
 
@@ -767,36 +763,98 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
     new_paths = {e["path"] for e in files if e["new"]}
     aliases = load_display_names()
 
-    def name_edit(path, name, disp):
-        """First-column display name — click to edit (a label only)."""
+    def alias_cell(path, name):
+        """Second column: the user's display name for the file — click to edit
+        (a label only; the real file name and every link stay untouched)."""
+        alias = aliases.get(path)
         if not interactive:
-            return f'<span class="kname">{disp}</span>'
+            return f'<span class="dimtxt">{esc(alias)}</span>' if alias else '<span class="dimtxt">—</span>'
         jp = esc(path).replace("'", "\\'")
         cur = esc(name).replace("'", "\\'")
-        return (f'<span class="kname" title="Click to give a clearer display name '
-                f'(label only — the real file and every link stay untouched)" '
-                f'style="cursor:pointer" onclick="alias_name(\'{jp}\',\'{cur}\')">{disp} '
-                f'<span style="color:#58a6ff;font-size:10px">✎</span></span>')
-
-    def titled(path, name):
-        """(display name, original-below) — the alias shows when the user named it."""
-        alias = aliases.get(path)
-        if not alias:
-            return esc(name), ""
-        return esc(alias), f'<div class="path">original: {esc(name)}</div>'
+        label = esc(alias) if alias else '<span style="color:#58a6ff">add ✎</span>'
+        return (f'<span class="kname" style="cursor:pointer" '
+                f'title="Click to give this file a clearer display name (label only)" '
+                f'onclick="alias_name(\'{jp}\',\'{cur}\')">{label}</span>')
     stats = {"dirs": 0, "files": 0, "new": 0, "nodes": 0}
-    KID_HEAD = ('<table class="kids"><thead><tr><th>Name</th><th class="num">Created</th>'
+    KID_HEAD = ('<table class="kids"><thead><tr><th>Name</th><th>Your name</th>'
+                '<th class="num">Created</th>'
                 '<th class="num">Size</th><th></th></tr></thead><tbody>')
+
+    search = (search or "").strip()
+    search_box = (f'<form method="get" action="/files" style="display:flex;gap:8px;margin-bottom:16px">'
+                  f'<input type="search" name="search" value="{esc(search)}" '
+                  f'placeholder="Search file names across watched folders…" '
+                  f'style="flex:1;padding:9px 14px;border-radius:9px;border:1px solid #28303f;'
+                  f'background:#0d1119;color:#e8edf4;font-size:13.5px">'
+                  f'<button class="btn" type="submit">Search</button></form>')
+
+    if search:
+        needle = search.lower()
+        found = []
+        for label, root, _depth in FILE_WATCH:
+            if not os.path.isdir(root):
+                continue
+            base_depth = root.rstrip("/").count("/")
+            for dirpath, dirnames, filenames in os.walk(root):
+                dirnames[:] = [x for x in dirnames if x not in FILE_SKIP]
+                if dirpath.count("/") - base_depth >= TREE_MAX_DEPTH:
+                    dirnames[:] = []
+                for name in filenames:
+                    if needle in name.lower():
+                        p = os.path.join(dirpath, name)
+                        try:
+                            st = os.stat(p)
+                            found.append({"path": p, "name": name, "label": label,
+                                          "created": getattr(st, "st_birthtime", st.st_mtime),
+                                          "size": st.st_size})
+                        except OSError:
+                            pass
+        found.sort(key=lambda x: -x["created"])
+        shown = found[:300]
+        srows = "".join(
+            f'<tr><td><span class="kname">{esc(r["name"])}</span>'
+            f'<div class="path">{esc(r["path"].replace(HOME, "~"))}</div></td>'
+            f'<td>{alias_cell(r["path"], r["name"])}</td>'
+            f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
+            f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
+            f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
+            f'<td>{open_btn(r["path"], small=True)}</td></tr>'
+            for r in shown)
+        srows = srows or '<tr><td colspan="6" class="dimtxt">No files matching that name.</td></tr>'
+        more = "" if len(found) <= 300 else f" of {len(found)} found"
+        return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenBot Monitor · Files &amp; folders</title>
+<style>{CSS}</style></head>
+<body><div class="wrap">
+{nav("files", interactive)}
+<header class="top">
+  <div class="brand"><h1>Files &amp; folders
+    <small>searching every file name under your watched folders</small></h1></div>
+</header>
+{search_box}
+<section id="search"><h2><span class="hicon a">🔍</span> Search results <span class="count">"{esc(search)}" · {len(shown)} shown{more}</span></h2>
+<div class="sec-scroll">
+<table><thead><tr><th>File</th><th>Your name</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
+<tbody id="search-t">{srows}</tbody></table>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('search-t',-1)">&#8249; Prev</button><select id="search-t-sel" onchange="pgSel('search-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('search-t',1)">Next &#8250;</button></div></div></section>
+<footer>
+  <span>Open opens the file in your default app; the Your name column saves a display label only — the real file and every link stay untouched.</span>
+  <span>All times {tz_label()} · this run {esc(d['generated'])}</span>
+</footer>
+</div>{script_tags(interactive)}</body></html>"""
+
 
     def rows_for(path, depth):
         if depth > TREE_MAX_DEPTH:
-            return '<tr><td colspan="4" class="dimtxt">Deeper folders not expanded (depth limit).</td></tr>'
+            return '<tr><td colspan="5" class="dimtxt">Deeper folders not expanded (depth limit).</td></tr>'
         if stats["nodes"] >= TREE_NODE_CAP:
-            return '<tr><td colspan="4" class="dimtxt">Monitor item limit reached — use Open to browse further in Finder.</td></tr>'
+            return '<tr><td colspan="5" class="dimtxt">Monitor item limit reached — use Open to browse further in Finder.</td></tr>'
         try:
             names = sorted(os.listdir(path))
         except OSError:
-            return '<tr><td colspan="4" class="dimtxt">Cannot read folder.</td></tr>'
+            return '<tr><td colspan="5" class="dimtxt">Cannot read folder.</td></tr>'
         kids = []
         for name in names:
             if name in FILE_SKIP:
@@ -816,7 +874,7 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
         rows, shown = "", 0
         for k in kids:
             if shown >= TREE_CHILD_CAP:
-                rows += f'<tr><td colspan="4" class="dimtxt">+{len(kids) - shown} more not shown (per-folder limit).</td></tr>'
+                rows += f'<tr><td colspan="5" class="dimtxt">+{len(kids) - shown} more not shown (per-folder limit).</td></tr>'
                 break
             if stats["nodes"] >= TREE_NODE_CAP:
                 rows += '<tr><td colspan="4" class="dimtxt">Monitor item limit reached.</td></tr>'
@@ -834,18 +892,19 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
                          f'<span class="kname">{esc(k["name"])}</span>'
                          f'<span class="b b-dim">folder · {k["n_items"]} items</span> {new}</span></summary>'
                          f'{KID_HEAD}{sub}</tbody></table></details></td>'
+                         f'<td>{alias_cell(k["path"], k["name"])}</td>'
                          f'<td class="num dimtxt">{fmt_ts(k["created"])}</td>'
                          f'<td class="num dimtxt">{fmt_size(k["gsz"])}</td>'
                          f'<td>{open_btn(k["path"], small=True)}</td></tr>')
             else:
                 stats["files"] += 1
-                disp, orig = titled(k["path"], k["name"])
-                rows += (f'<tr><td>{name_edit(k["path"], k["name"], disp)} {new}{orig}</td>'
+                rows += (f'<tr><td><span class="kname">{esc(k["name"])}</span> {new}</td>'
+                         f'<td>{alias_cell(k["path"], k["name"])}</td>'
                          f'<td class="num dimtxt">{fmt_ts(k["created"])}</td>'
                          f'<td class="num dimtxt">{fmt_size(k["size"])}</td>'
                          f'<td>{open_btn(k["path"], small=True)}</td></tr>')
         if not rows:
-            rows = '<tr><td colspan="4" class="dimtxt">Empty folder (or contents skipped by the monitor).</td></tr>'
+            rows = '<tr><td colspan="5" class="dimtxt">Empty folder (or contents skipped by the monitor).</td></tr>'
         return rows
 
     def scan_by_ext(exts, dedupe=True):
@@ -880,73 +939,65 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
 
     run_rows = ""
     run_list = scan_by_ext((".command", ".bat"))
-    for r in paginate(run_list, "run_page", "#commands", run_page, interactive, base="/files")[0]:
+    for r in run_list:
         if not interactive:
             btn = f"<code>open {esc(r['path'].replace(HOME, '~'))}</code>"
         else:
             jp = esc(r["path"]).replace("'", "\\'")
             btn = f'<button class="btn btn-sm" onclick="act(\'open\',\'{jp}\')">Run</button>'
         new = '<span class="b b-info">new</span>' if r["path"] in new_paths else ""
-        disp, orig = titled(r["path"], r["name"])
-        run_rows += (f'<tr><td>{name_edit(r["path"], r["name"], disp)} {new}{orig}'
+        run_rows += (f'<tr><td><span class="kname">{esc(r["name"])}</span> {new}'
                      f'<div class="path">{esc(r["path"].replace(HOME, "~"))}</div></td>'
+                     f'<td>{alias_cell(r["path"], r["name"])}</td>'
                      f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
                      f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
                      f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
                      f'<td>{btn}</td></tr>')
     if not run_rows:
-        run_rows = '<tr><td colspan="5" class="dimtxt">No .command or .bat files in the watched folders.</td></tr>'
-    _, rpage, rpages, run_prev, run_next, run_picker = paginate(
-        run_list, "run_page", "#commands", run_page, interactive, base="/files")
+        run_rows = '<tr><td colspan="6" class="dimtxt">No .command or .bat files in the watched folders.</td></tr>'
 
     html_rows = ""
     html_list = scan_by_ext((".html", ".htm"), dedupe=False)
-    for r in paginate(html_list, "html_page", "#html", html_page, interactive, base="/files")[0]:
+    for r in html_list:
         if not interactive:
             btn = f"<code>open {esc(r['path'].replace(HOME, '~'))}</code>"
         else:
             jp = esc(r["path"]).replace("'", "\\'")
             btn = f'<button class="btn btn-sm" onclick="act(\'open\',\'{jp}\')">Open</button>'
         new = '<span class="b b-info">new</span>' if r["path"] in new_paths else ""
-        disp, orig = titled(r["path"], r["name"])
-        html_rows += (f'<tr><td>{name_edit(r["path"], r["name"], disp)} {new}{orig}'
+        html_rows += (f'<tr><td><span class="kname">{esc(r["name"])}</span> {new}'
                       f'<div class="path">{esc(r["path"].replace(HOME, "~"))}</div></td>'
+                      f'<td>{alias_cell(r["path"], r["name"])}</td>'
                       f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
                       f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
                       f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
                       f'<td>{btn}</td></tr>')
     if not html_rows:
-        html_rows = '<tr><td colspan="5" class="dimtxt">No .html files in the watched folders.</td></tr>'
-    _, hpage, hpages, html_prev, html_next, html_picker = paginate(
-        html_list, "html_page", "#html", html_page, interactive, base="/files")
+        html_rows = '<tr><td colspan="6" class="dimtxt">No .html files in the watched folders.</td></tr>'
 
     docs_rows = ""
     docs_list = scan_by_ext((".xlsx", ".xls", ".csv", ".docx"), dedupe=False)
-    for r in paginate(docs_list, "docs_page", "#docs", docs_page, interactive, base="/files")[0]:
+    for r in docs_list:
         if not interactive:
             btn = f"<code>open {esc(r['path'].replace(HOME, '~'))}</code>"
         else:
             jp = esc(r["path"]).replace("'", "\\'")
             btn = f'<button class="btn btn-sm" onclick="act(\'open\',\'{jp}\')">Open</button>'
         new = '<span class="b b-info">new</span>' if r["path"] in new_paths else ""
-        disp, orig = titled(r["path"], r["name"])
-        docs_rows += (f'<tr><td>{name_edit(r["path"], r["name"], disp)} {new}{orig}'
+        docs_rows += (f'<tr><td><span class="kname">{esc(r["name"])}</span> {new}'
                       f'<div class="path">{esc(r["path"].replace(HOME, "~"))}</div></td>'
+                      f'<td>{alias_cell(r["path"], r["name"])}</td>'
                       f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
                       f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
                       f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
                       f'<td>{btn}</td></tr>')
     if not docs_rows:
-        docs_rows = '<tr><td colspan="5" class="dimtxt">No Excel, CSV or Word files in the watched folders.</td></tr>'
-    _, dpage, dpages, docs_prev, docs_next, docs_picker = paginate(
-        docs_list, "docs_page", "#docs", docs_page, interactive, base="/files")
+        docs_rows = '<tr><td colspan="6" class="dimtxt">No Excel, CSV or Word files in the watched folders.</td></tr>'
 
     folder_list = [(label, root, _depth) for label, root, _depth in FILE_WATCH
                    if os.path.isdir(root)]
-    folders_shown, fpage, fpages, f_prev, f_next, f_picker = paginate(
-        folder_list, "folders_page", "#folders", folders_page, interactive, base="/files")
     rows = ""
-    for label, root, _depth in folders_shown:
+    for label, root, _depth in folder_list:
         stats["dirs"] += 1
         stats["nodes"] += 1
         try:
@@ -981,26 +1032,27 @@ def render_files(d, interactive=False, run_page=1, html_page=1, docs_page=1, fol
   <div class="brand"><h1>Files &amp; folders
     <small>everything inside the watched app and agent folders</small></h1></div>
 </header>
-<section id="commands"><h2><span class="hicon r">▶</span> Runnable commands <span class="count">{len(run_list)} files · page {rpage} of {rpages} · Run launches them</span></h2>
+{search_box}
+<section id="commands"><h2><span class="hicon r">▶</span> Runnable commands <span class="count">{len(run_list)} files · Run launches them</span></h2>
 <div class="sec-scroll">
-<table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
-<tbody>{run_rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{run_prev}{run_picker}<span class="dimtxt" style="font-size:12px">10 per page</span>{run_next}</div></div></section>
-<section id="html"><h2><span class="hicon a">◈</span> HTML pages <span class="count">{len(html_list)} files · page {hpage} of {hpages} · Open shows them in your browser</span></h2>
+<table><thead><tr><th>File</th><th>Your name</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
+<tbody id="run-t">{run_rows}</tbody></table>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('run-t',-1)">&#8249; Prev</button><select id="run-t-sel" onchange="pgSel('run-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('run-t',1)">Next &#8250;</button></div></div></section>
+<section id="html"><h2><span class="hicon a">◈</span> HTML pages <span class="count">{len(html_list)} files · Open shows them in your browser</span></h2>
 <div class="sec-scroll">
-<table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
-<tbody>{html_rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{html_prev}{html_picker}<span class="dimtxt" style="font-size:12px">10 per page</span>{html_next}</div></div></section>
-<section id="docs"><h2><span class="hicon g">▤</span> Documents <span class="count">{len(docs_list)} Excel · CSV · Word files · page {dpage} of {dpages}</span></h2>
+<table><thead><tr><th>File</th><th>Your name</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
+<tbody id="html-t">{html_rows}</tbody></table>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('html-t',-1)">&#8249; Prev</button><select id="html-t-sel" onchange="pgSel('html-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('html-t',1)">Next &#8250;</button></div></div></section>
+<section id="docs"><h2><span class="hicon g">▤</span> Documents <span class="count">{len(docs_list)} Excel · CSV · Word files</span></h2>
 <div class="sec-scroll">
-<table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
-<tbody>{docs_rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{docs_prev}{docs_picker}<span class="dimtxt" style="font-size:12px">10 per page</span>{docs_next}</div></div></section>
-<section id="folders"><h2><span class="hicon b">⌘</span> OpenBot Folders <span class="count">{stats['new']} new · {stats['dirs']} folders · {stats['files']} files · page {fpage} of {fpages}</span></h2>
+<table><thead><tr><th>File</th><th>Your name</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
+<tbody id="docs-t">{docs_rows}</tbody></table>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('docs-t',-1)">&#8249; Prev</button><select id="docs-t-sel" onchange="pgSel('docs-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('docs-t',1)">Next &#8250;</button></div></div></section>
+<section id="folders"><h2><span class="hicon b">⌘</span> OpenBot Folders <span class="count">{stats['new']} new · {stats['dirs']} folders · {stats['files']} files</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>Folder</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
-<tbody>{rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{f_prev}{f_picker}<span class="dimtxt" style="font-size:12px">10 per page</span>{f_next}</div></div></section>
+<tbody id="folders-t">{rows}</tbody></table>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('folders-t',-1)">&#8249; Prev</button><select id="folders-t-sel" onchange="pgSel('folders-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('folders-t',1)">Next &#8250;</button></div></div></section>
 <footer>
   <span>Open opens the folder in Finder (or the file in its default app); only paths under your configured watch roots are allowed.</span>
   <span>All times {tz_label()} · this run {esc(d['generated'])}</span>
@@ -1181,7 +1233,7 @@ def render_inventory(d, interactive=False):
 </div>{script_tags(interactive)}</body></html>"""
 
 
-def render(d, interactive=False, routines_page=1, stopped_page=1, agents_page=1):
+def render(d, interactive=False):
     # ---- header stats
     agents = sorted(d["agents"], key=lambda a: -a["tok_day"])
     tot_day = sum(a["tok_day"] for a in agents)
@@ -1286,13 +1338,9 @@ def render(d, interactive=False, routines_page=1, stopped_page=1, agents_page=1)
             f'<div class="path">not seen running since tracking began</div></td>'
             f'<td class="num dimtxt">—</td><td class="num dimtxt">—</td>'
             f'<td class="num dimtxt">—</td><td>{act_start(label, interactive)}</td></tr>')
-    stopped_rows, spage, spages, s_prev, s_next, s_picker = paginate(
-        stopped_row_list, "stopped_page", "#stopped", stopped_page, interactive, base="/")
-    stopped_rows = "".join(stopped_rows) if stopped_rows \
+    stopped_rows = "".join(stopped_row_list) if stopped_row_list \
         else '<tr><td colspan="5" class="dimtxt">Nothing stopped yet.</td></tr>'
 
-    agents_slice, apage, apages, a_prev, a_next, a_picker = paginate(
-        agents, "agents_page", "#agents", agents_page, interactive, base="/")
 
     # ---- agents table
     def agent_row(a):
@@ -1321,11 +1369,9 @@ def render(d, interactive=False, routines_page=1, stopped_page=1, agents_page=1)
                 f'<td><span class="dimtxt">{iso_local(a["last"], "%m-%d %H:%M")} · {esc(rel(a["last"]))}</span></td>'
                 f'<td>{badge(state, sk)}</td></tr>')
 
-    agent_rows = "".join(agent_row(a) for a in agents_slice)
+    agent_rows = "".join(agent_row(a) for a in agents)
 
     total_routines = len(d["routines"])
-    routines_slice, page, pages, prev_link, next_link, picker = paginate(
-        d["routines"], "routines_page", "#routines", routines_page, interactive, base="/")
 
     # ---- routines
     routine_rows = "".join(
@@ -1333,7 +1379,7 @@ def render(d, interactive=False, routines_page=1, stopped_page=1, agents_page=1)
         f'<td>{badge(r["schedule"], "b-info" if any(k in r["schedule"] for k in ("hourly", "every")) else "b-dim")}</td>'
         f'<td class="num">{iso_local(r["next_run_at"])} <span class="dimtxt">· {esc(in_rel(r["next_run_at"]))}</span></td>'
         f'<td>{badge(r["last_status"] or "first run pending", "ok" if r["last_status"] == "succeeded" else "warn")}</td></tr>'
-        for r in routines_slice) or '<tr><td colspan="5" class="dimtxt">No active routines.</td></tr>'
+        for r in d["routines"]) or '<tr><td colspan="5" class="dimtxt">No active routines.</td></tr>'
 
     # ---- apps
     def fmt_dur(secs):
@@ -1431,21 +1477,21 @@ def render(d, interactive=False, routines_page=1, stopped_page=1, agents_page=1)
 <div class="grouphead">Agent bots running now</div>
 <table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Uptime</th><th class="num">CPU</th><th>Port</th><th>Action</th></tr></thead>
 <tbody>{bot_rows or empty}</tbody></table></div></section>
-<section id="stopped"><h2><span class="hicon r">⏹</span> Recently stopped <span class="count">{len(stopped_row_list)} tracked · page {spage} of {spages}</span></h2>
+<section id="stopped"><h2><span class="hicon r">⏹</span> Recently stopped <span class="count">{len(stopped_row_list)} tracked</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Stopped</th><th>Action</th></tr></thead>
-<tbody>{stopped_rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{s_prev}{s_picker}<span class="dimtxt" style="font-size:12px">10 per page</span>{s_next}</div></div></section>
-<section id="agents"><h2><span class="hicon a">◍</span> OpenBot agents <span class="count">{len(agents)} · sorted by 24h tokens · page {apage} of {apages}</span></h2>
+<tbody id="stopped-t">{stopped_rows}</tbody></table>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('stopped-t',-1)">&#8249; Prev</button><select id="stopped-t-sel" onchange="pgSel('stopped-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('stopped-t',1)">Next &#8250;</button></div></div></section>
+<section id="agents"><h2><span class="hicon a">◍</span> OpenBot agents <span class="count">{len(agents)} · sorted by 24h tokens</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>Agent</th><th>Model</th><th style="text-align:right">24h tokens</th><th style="text-align:right">Last hour</th><th style="text-align:right">Turns 24h</th><th>Last active</th><th>State</th></tr></thead>
-<tbody>{agent_rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{a_prev}{a_picker}<span class="dimtxt" style="font-size:12px">10 per page</span>{a_next}</div></div></section>
-<section id="routines"><h2><span class="hicon r">⏱</span> Active routines <span class="count">{total_routines} scheduled · page {page} of {pages}</span></h2>
+<tbody id="agents-t">{agent_rows}</tbody></table>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('agents-t',-1)">&#8249; Prev</button><select id="agents-t-sel" onchange="pgSel('agents-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('agents-t',1)">Next &#8250;</button></div></div></section>
+<section id="routines"><h2><span class="hicon r">⏱</span> Active routines <span class="count">{total_routines} scheduled</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>Routine</th><th>Agent</th><th>Schedule</th><th>Next run</th><th>Last status</th></tr></thead>
-<tbody>{routine_rows}</tbody></table>
-<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{prev_link}{picker}<span class="dimtxt" style="font-size:12px">10 per page</span>{next_link}</div></div></section>
+<tbody id="routines-t">{routine_rows}</tbody></table>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('routines-t',-1)">&#8249; Prev</button><select id="routines-t-sel" onchange="pgSel('routines-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('routines-t',1)">Next &#8250;</button></div></div></section>
 <section><h2><span class="hicon b">⌘</span> Apps that call models <span class="count">{len(d['apps'])} tracked</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>App</th><th class="num">Calls</th><th class="num">Last call</th><th>Last run</th><th>Providers</th><th>Keys</th><th>State</th></tr></thead>
