@@ -1278,6 +1278,15 @@ def render(d, interactive=False):
 </header>
 <div class="kpis">{kpis_html}</div>
 <div class="alerts">{alert_html}</div>
+<section><h2><span class="hicon p">⇩</span> Backup &amp; sync <span class="count">conversations · files · keys → one zip · merge adds only</span></h2>
+<div class="body">
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <button class="btn" onclick="backup_export()">Create backup (.zip)</button>
+    <a id="dl" class="btn" style="display:none;text-decoration:none" href="#">Download backup</a>
+    <label class="btn" style="cursor:pointer">Merge a backup into this PC<input type="file" accept=".zip,application/zip" style="display:none" onchange="backup_merge(this)"></label>
+  </div>
+  <div class="dimtxt" style="margin-top:8px;font-size:11.5px">The zip includes your saved API keys — keep it private. To move to another computer: download it, upload it to your Dropbox or Drive (or ask TokenMonitor in chat to upload it for you), then open the monitor on that PC and press Merge. Merging never overwrites: only new chats, files and keys are added; what the other PC already has stays exactly as it is. Mac &lt;-&gt; Windows works (folders are matched automatically).</div>
+</div></section>
 <div class="duo">
   <section><h2><span class="hicon a">∑</span> Token spend by agent · 24h <span class="count">share of {tok(tot_day)}</span></h2>
     <div class="body spend">{"".join(spend_html)}{chips}</div></section>
@@ -1312,15 +1321,6 @@ def render(d, interactive=False):
 <div class="sec-scroll">
 <table><thead><tr><th style="width:150px">When</th><th>Routine</th><th>Status</th></tr></thead>
 <tbody>{run_rows}</tbody></table></div></section>
-<section><h2><span class="hicon p">⇩</span> Backup &amp; sync <span class="count">conversations · files · keys → one zip · merge adds only</span></h2>
-<div class="body">
-  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-    <button class="btn" onclick="backup_export()">Create backup (.zip)</button>
-    <a id="dl" class="btn" style="display:none;text-decoration:none" href="#">Download backup</a>
-    <label class="btn" style="cursor:pointer">Merge a backup into this PC<input type="file" accept=".zip,application/zip" style="display:none" onchange="backup_merge(this)"></label>
-  </div>
-  <div class="dimtxt" style="margin-top:8px;font-size:11.5px">The zip includes your saved API keys — keep it private. To move to another computer: download it, upload it to your Dropbox or Drive (or ask TokenMonitor in chat to upload it for you), then open the monitor on that PC and press Merge. Merging never overwrites: only new chats, files and keys are added; what the other PC already has stays exactly as it is. Mac &lt;-&gt; Windows works (folders are matched automatically).</div>
-</div></section>
 <footer>
   <span>Kill asks to confirm and stops only processes listed here; Retry restarts an app the way it ran before. Only active work is listed (model calls, agent bots) — idle background servers stay out of sight but keep running.</span>
   <span>All times {tz_label()} · data openbot-monitor.json · this run {esc(d['generated'])}</span>
