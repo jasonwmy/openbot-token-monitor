@@ -10,6 +10,7 @@ POST /api/import  raw zip      merges a backup into this PC, add-only
 """
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -241,6 +242,30 @@ class Handler(BaseHTTPRequestHandler):
                 os.chmod(real, 0o755)
             subprocess.Popen(["open", real])
             return self._json({"ok": True, "opened": real})
+
+        if self.path == "/api/delete":
+            path = str(body.get("path") or "")
+            real = os.path.realpath(os.path.expanduser(path))
+            allowed = ow.WATCH_ROOTS
+            if not any(real == p or real.startswith(p + os.sep) for p in allowed):
+                return self._json({"ok": False, "error": "path not allowed"}, 403)
+            if not os.path.isfile(real):
+                return self._json({"ok": False, "error": "only files can be deleted here (folders stay)"}, 400)
+            trash = os.path.expanduser("~/.Trash")
+            dest = os.path.join(trash, os.path.basename(real))
+            stem, ext = os.path.splitext(dest)
+            n = 1
+            while os.path.exists(dest):
+                dest = f"{stem} {n}{ext}"
+                n += 1
+            try:
+                os.rename(real, dest)
+            except OSError:
+                shutil.move(real, dest)
+            with open(KILLLOG, "a") as f:
+                f.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                                    "kind": "trash", "file": real, "as": dest}) + "\n")
+            return self._json({"ok": True, "trashed": os.path.basename(dest)})
 
         if self.path == "/api/delkey":
             path = str(body.get("path") or "")

@@ -332,6 +332,15 @@ def collect():
     day_yes = day_now - timedelta(days=1)
     runs = [r for r in runs
             if _iso(r["scheduled_for"]) and _iso(r["scheduled_for"]).astimezone().date() in (day_now, day_yes)]
+    # routines whose next run falls tomorrow (local time) — shown as upcoming
+    day_tom = day_now + timedelta(days=1)
+    tomorrow_tasks = []
+    for r in routines:
+        nxt = _iso(r.get("next_run_at"))
+        if nxt and nxt.astimezone().date() == day_tom:
+            tomorrow_tasks.append({"name": r["name"], "agent": r.get("agent") or "",
+                                   "at": iso_local(r["next_run_at"])})
+    tomorrow_tasks.sort(key=lambda x: x["at"])
     live_runs = q("""SELECT routine_name, agent_id, status FROM projection_routine_runs
                      WHERE status IN ('running','queued')""")
 
@@ -378,6 +387,7 @@ def collect():
 
     return {"generated": time.strftime("%Y-%m-%d %H:%M") + " " + tz_label(),
             "agents": agents, "routines": routines, "runs": runs,
+            "tomorrow_tasks": tomorrow_tasks,
             "apps": apps, "procs": procs, "hist": hist, "alerts": alerts,
             "files": scan_files(), "watch_next": watch_next}
 
@@ -611,6 +621,7 @@ function flash(ok, msg){
 }
 function act(kind, target, label){
   const verbs = {kill: 'Kill process ', start: 'Restart ', open: 'Open ',
+                 delete: 'Move this file to Trash? (recoverable from Trash) — ',
                  delkey: 'Permanently delete this saved key copy (cannot be undone) — '};
   const msg = verbs[kind] + (label || target);
   if (!confirm(msg)) return;
@@ -618,6 +629,7 @@ function act(kind, target, label){
   fetch('/api/' + kind, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)})
     .then(r => r.json()).then(j => {
       flash(j.ok, j.ok ? ('\u2713 ' + (j.stopped ? j.stopped + ' (PID ' + (j.pid || target) + ') stopped at ' + (j.at || '') + ' \u2014 verified gone'
+              : j.trashed ? 'Moved to Trash: ' + j.trashed
               : j.deleted ? 'Deleted key copy ' + j.deleted
               : j.started ? 'Started ' + j.started : 'Opened')) : ('\u2717 Failed: ' + (j.error || '?')));
       setTimeout(() => location.reload(), 1400);
@@ -655,7 +667,8 @@ function liveSearch(){
         const tr = document.createElement('tr');
         tr.innerHTML = '<td><span class="kname">' + r.n + '</span><div class="path">' + r.p + '</div></td>'
           + '<td>' + r.l + '</td><td class="num dimtxt">' + r.c + '</td><td class="num dimtxt">' + r.s + '</td>'
-          + '<td><button class="btn btn-sm" data-open="' + r.p.replace(/"/g, '&quot;') + '">Open</button></td>';
+          + '<td><button class="btn btn-sm" data-open="' + r.p.replace(/"/g, '&quot;') + '">Open</button>'
+          + '<button class="btn btn-sm danger" style="margin-left:6px" data-del="' + r.p.replace(/"/g, '&quot;') + '">Delete</button></td>';
         tb.appendChild(tr);
       });
       document.getElementById('search-count').textContent = j.q + ' · ' + rs.length + ' shown' + (j.total > 300 ? ' of ' + j.total + ' found' : '');
@@ -670,6 +683,8 @@ document.addEventListener('input', e => {
 document.addEventListener('click', e => {
   const b = e.target.closest('button[data-open]');
   if (b) act('open', b.getAttribute('data-open'));
+  const d = e.target.closest('button[data-del]');
+  if (d) act('delete', d.getAttribute('data-del'));
 });
 if (document.getElementById('fileq') && document.getElementById('fileq').value.trim()) liveSearch();
 function alias_name(path, old){
@@ -807,6 +822,12 @@ def render_files(d, interactive=False, search=""):
         cls = "btn btn-sm" if small else "btn"
         return f'<button class="{cls}" onclick="act(\'open\',\'{jp}\')">Open</button>'
 
+    def del_btn(path):
+        if not interactive:
+            return ""
+        jp = esc(path).replace("'", "\\'")
+        return f'<button class="btn btn-sm danger" onclick="act(\'delete\',\'{jp}\')" style="margin-left:6px">Delete</button>'
+
     def dir_stats(path):
         """(item count, direct file bytes) for a folder, skipping FILE_SKIP names."""
         try:
@@ -906,7 +927,7 @@ def render_files(d, interactive=False, search=""):
                 rows += (f'<tr><td><span class="kname">{esc(k["name"])}</span> {new}</td>'
                          f'<td class="num dimtxt">{fmt_ts(k["created"])}</td>'
                          f'<td class="num dimtxt">{fmt_size(k["size"])}</td>'
-                         f'<td>{open_btn(k["path"], small=True)}</td></tr>')
+                         f'<td>{open_btn(k["path"], small=True)}{del_btn(k["path"])}</td></tr>')
         if not rows:
             rows = '<tr><td colspan="5" class="dimtxt">Empty folder (or contents skipped by the monitor).</td></tr>'
         return rows
@@ -956,7 +977,7 @@ def render_files(d, interactive=False, search=""):
                      f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
                      f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
                      f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
-                     f'<td>{btn}</td></tr>')
+                     f'<td>{btn}{del_btn(r["path"])}</td></tr>')
     if not run_rows:
         run_rows = '<tr><td colspan="6" class="dimtxt">No .command or .bat files in the watched folders.</td></tr>'
 
@@ -975,7 +996,7 @@ def render_files(d, interactive=False, search=""):
                       f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
                       f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
                       f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
-                      f'<td>{btn}</td></tr>')
+                      f'<td>{btn}{del_btn(r["path"])}</td></tr>')
     if not html_rows:
         html_rows = '<tr><td colspan="6" class="dimtxt">No .html files in the watched folders.</td></tr>'
 
@@ -993,7 +1014,7 @@ def render_files(d, interactive=False, search=""):
                       f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
                       f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
                       f'<td class="num dimtxt">{fmt_size(r["size"])}</td>'
-                      f'<td>{btn}</td></tr>')
+                      f'<td>{btn}{del_btn(r["path"])}</td></tr>')
     if not docs_rows:
         docs_rows = '<tr><td colspan="6" class="dimtxt">No Excel, CSV or Word files in the watched folders.</td></tr>'
 
@@ -1443,6 +1464,15 @@ def render(d, interactive=False):
         f'</td><td>{badge(r["status"], "ok" if r["status"] == "succeeded" else "hot")}</td></tr>'
         for r in d["runs"]) or '<tr><td colspan="3" class="dimtxt">No runs today or yesterday.</td></tr>'
 
+    tomorrow_rows = "".join(
+        f'<tr><td class="num dimtxt">{esc(t["at"])} <span class="b b-info">upcoming</span></td>'
+        f'<td><span class="nm">{esc(t["name"])}</span>'
+        + (f'<div class="path">{esc(t["agent"])}</div>' if t["agent"] else "") +
+        f'</td><td>{badge("scheduled", "b-info")}</td></tr>'
+        for t in d.get("tomorrow_tasks", []))
+    if tomorrow_rows:
+        tomorrow_rows += '<tr><td colspan="3" style="border-bottom:3px double var(--line2)"></td></tr>'
+
     refresh = f" · auto-refresh {iso_local(d.get('watch_next'), '%H:%M')} ({esc(in_rel(d.get('watch_next')))})" \
         if d.get("watch_next") else ""
     return f"""<!doctype html>
@@ -1504,10 +1534,10 @@ def render(d, interactive=False):
 <div class="sec-scroll">
 <table><thead><tr><th>App</th><th class="num">Calls</th><th class="num">Last call</th><th>Last run</th><th>Providers</th><th>Keys</th><th>State</th></tr></thead>
 <tbody>{app_rows}</tbody></table></div></section>
-<section><h2><span class="hicon r">≡</span> Recent routine runs <span class="count">today &amp; yesterday · {len(d['runs'])} runs · {failed} failed</span></h2>
+<section><h2><span class="hicon r">≡</span> Recent routine runs <span class="count">yesterday, today &amp; tomorrow · {len(d['runs'])} runs · {failed} failed</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th style="width:150px">When</th><th>Routine</th><th>Status</th></tr></thead>
-<tbody>{run_rows}</tbody></table></div></section>
+<tbody>{tomorrow_rows}{run_rows}</tbody></table></div></section>
 <footer>
   <span>Kill asks to confirm and stops only processes listed here; Retry restarts an app the way it ran before. Only active work is listed (model calls, agent bots) — idle background servers stay out of sight but keep running.</span>
   <span>All times {tz_label()} · data openbot-monitor.json · this run {esc(d['generated'])}</span>
