@@ -962,7 +962,8 @@ def render_files(d, interactive=False, search=""):
             jp = esc(r["path"]).replace("'", "\\'")
             btn = f'<button class="btn btn-sm" onclick="act(\'open\',\'{jp}\')">Open</button>'
         new = '<span class="b b-info">new</span>' if r["path"] in new_paths else ""
-        html_rows += (f'<tr><td><span class="kname">{esc(r["name"])}</span> {new}'
+        html_rows += (f'<tr><td>{alias_cell(r["path"], r["name"])}</td>'
+                      f'<td><span class="kname">{esc(r["name"])}</span> {new}'
                       f'<div class="path">{esc(r["path"].replace(HOME, "~"))}</div></td>'
                       f'<td>{badge(r["label"], "b-info" if r["label"] == "Shared" else "b-dim")}</td>'
                       f'<td class="num dimtxt">{fmt_ts(r["created"])}</td>'
@@ -1035,7 +1036,7 @@ def render_files(d, interactive=False, search=""):
 <div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('run-t',-1)">&#8249; Prev</button><select id="run-t-sel" onchange="pgSel('run-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('run-t',1)">Next &#8250;</button></div></div></section>
 <section id="html"><h2><span class="hicon a">◈</span> HTML pages <span class="count">{len(html_list)} files · Open shows them in your browser</span></h2>
 <div class="sec-scroll">
-<table><thead><tr><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
+<table><thead><tr><th>Name</th><th>File</th><th>Location</th><th class="num">Created</th><th class="num">Size</th><th>Action</th></tr></thead>
 <tbody id="html-t">{html_rows}</tbody></table>
 <div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px"><button class="btn" onclick="pg('html-t',-1)">&#8249; Prev</button><select id="html-t-sel" onchange="pgSel('html-t',this)" style="padding:4px 8px;border-radius:7px;border:1px solid #28303f;background:#21262d;color:#e8edf4;font-size:12px"></select><span class="dimtxt" style="font-size:12px">10 per page</span><button class="btn" onclick="pg('html-t',1)">Next &#8250;</button></div></div></section>
 <section id="docs"><h2><span class="hicon g">▤</span> Documents <span class="count">{len(docs_list)} Excel · CSV · Word files</span></h2>
