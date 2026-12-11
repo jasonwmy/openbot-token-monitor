@@ -19,5 +19,9 @@
     {"label": "OpenBot Agents", "path": "~/OpenBot/Agents", "depth": 2}
   ],
   "webhook_url": "",
-  "webhook_secret_name": ""
+  "webhook_secret_name": "",
+  "export_include_keys": true,
+  "export_cap_mb": 3000,
+  "openbot_data_dir": "",
+  "home_openbot_dir": ""
 }

@@ -619,6 +619,37 @@ function act(kind, target, label){
     })
     .catch(e => flash(false, '\u2717 Failed: ' + e));
 }
+function backup_export(){
+  if (!confirm('Create a full backup zip? It includes all conversations, files and saved API keys — keep it private.')) return;
+  flash(true, 'Creating backup — this can take a few minutes…');
+  fetch('/api/export', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'})
+    .then(r => r.json()).then(j => {
+      if (!j.ok) { flash(false, '\u2717 Failed: ' + (j.error || '?')); return; }
+      const a = document.getElementById('dl');
+      a.href = '/api/export/download?file=' + encodeURIComponent(j.file);
+      a.style.display = 'inline-block';
+      a.textContent = 'Download backup (' + j.size_mb + ' MB)';
+      flash(true, '\u2713 Backup ready: ' + j.file + ' · ' + j.size_mb + ' MB zipped in ' + j.seconds + 's');
+    })
+    .catch(e => flash(false, '\u2717 Failed: ' + e));
+}
+function backup_merge(input){
+  const f = input.files[0]; if (!f) return;
+  if (!confirm('Merge ' + f.name + ' into this PC?\\n\\nOnly new items are added — anything already on this PC is kept exactly as it is.')) { input.value=''; return; }
+  flash(true, 'Merging backup — only new items are added, this can take a few minutes…');
+  fetch('/api/import', {method:'POST', headers:{'Content-Type':'application/zip'}, body: f})
+    .then(r => r.json()).then(j => {
+      if (!j.ok) { flash(false, '\u2717 Failed: ' + (j.error || '?')); input.value=''; return; }
+      const rows = j.db ? Object.values(j.db.added || {}).reduce((a,b) => a+b, 0) : 0;
+      const notes = ((j.db && j.db.warnings ? j.db.warnings.length : 0) + (j.warnings || []).length);
+      flash(true, '\u2713 Merged in ' + j.seconds + 's — added ' + rows + ' data rows (chats, agents, routines), '
+        + j.files_added + ' new files, ' + j.keys_added + ' new keys. Existing items untouched.'
+        + (notes ? ' (' + notes + ' skipped items, e.g. different schema or machine-local data)' : '')
+        + (j.db_new_copy ? ' Database was new here — copied in whole.' : ''));
+      input.value='';
+    })
+    .catch(e => flash(false, '\u2717 Failed: ' + e));
+}
 </script>"""
 
 
@@ -1281,6 +1312,15 @@ def render(d, interactive=False):
 <div class="sec-scroll">
 <table><thead><tr><th style="width:150px">When</th><th>Routine</th><th>Status</th></tr></thead>
 <tbody>{run_rows}</tbody></table></div></section>
+<section><h2><span class="hicon p">⇩</span> Backup &amp; sync <span class="count">conversations · files · keys → one zip · merge adds only</span></h2>
+<div class="body">
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <button class="btn" onclick="backup_export()">Create backup (.zip)</button>
+    <a id="dl" class="btn" style="display:none;text-decoration:none" href="#">Download backup</a>
+    <label class="btn" style="cursor:pointer">Merge a backup into this PC<input type="file" accept=".zip,application/zip" style="display:none" onchange="backup_merge(this)"></label>
+  </div>
+  <div class="dimtxt" style="margin-top:8px;font-size:11.5px">The zip includes your saved API keys — keep it private. To move to another computer: download it, upload it to your Dropbox or Drive (or ask TokenMonitor in chat to upload it for you), then open the monitor on that PC and press Merge. Merging never overwrites: only new chats, files and keys are added; what the other PC already has stays exactly as it is. Mac &lt;-&gt; Windows works (folders are matched automatically).</div>
+</div></section>
 <footer>
   <span>Kill asks to confirm and stops only processes listed here; Retry restarts an app the way it ran before. Only active work is listed (model calls, agent bots) — idle background servers stay out of sight but keep running.</span>
   <span>All times {tz_label()} · data openbot-monitor.json · this run {esc(d['generated'])}</span>

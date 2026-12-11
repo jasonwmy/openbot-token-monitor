@@ -21,6 +21,7 @@ and never renders key values.
 | **Monitor** | token spend per agent (24 h / last hour), running processes with PID, uptime, port, kill button — only active work is listed (apps making model calls, agent bots running now labeled with the agent's name) — plus recently-stopped apps with retry, agents, active routines, apps that call models (providers, key names, last call, last run duration), recent routine runs |
 | **Files & folders** | every folder/file under your watched roots with created-date, size and size-of-folder rollups; `.command` launchers with a Run button; `.html` pages with an Open button (opens in your browser); Open buttons that only work inside watch roots |
 | **Keys & skills** | saved API-key names grouped across agent vaults (values are never read or shown), where each copy lives, delete per copy; custom model providers; local skills with their descriptions |
+| **Backup & sync** | one click packs all conversations (SQLite), agent files and saved API keys into one zip; download it, move it to another PC (Dropbox/Drive work), and merge there — the merge is add-only, so nothing already on the other PC is ever overwritten. Works macOS ⇄ Windows |
 
 ## How it works
 
@@ -32,6 +33,8 @@ app/monitor_watch.py   collects everything (OpenBot SQLite DB, ps/lsof, filesyst
                          WARM = idle token totals; KILL lines after kills
 app/monitor_server.py  serves the live dashboard on localhost:8799
                        → POST /api/kill · /api/start · /api/open · /api/delkey
+app/backup_sync.py     backup & sync engine (export zip / add-only import)
+                       → CLI: python3 app/backup_sync.py export|import
 config.json            your apps, watch roots, port (not committed — see config.example.json)
 data/                  runtime state and generated pages (not committed)
 docs/index.html        static demo with fake data
@@ -95,6 +98,18 @@ but process listing, kill/retry and OpenBot data paths are macOS-only
 | `apps` | label → `path`, optional `depth` (file scan), optional `start_argv` or `start_shell` (`{root}` = app folder) used by the Retry button |
 | `extra_file_watch` | extra folders listed on the Files tab (`label`, `path`, `depth`) |
 | `webhook_url` / `webhook_secret_name` | optional: push kill/delete events to an OpenBot webhook routine; leave empty to log locally only |
+| `export_include_keys` | backup zips include saved API keys (default `true`) — set `false` for key-free backups |
+| `export_cap_mb` | backup size cap for agent files in MB (default 3000; the SQLite database is always included) |
+| `openbot_data_dir` | folder holding `openbot.db` + `agent-api-keys` — auto-detected on macOS/Windows, set only if detection fails |
+| `home_openbot_dir` | the OpenBot folder (Agents, Shared) — default `~/OpenBot` on every OS |
+
+## Backup & sync between computers
+
+1. On this PC: Monitor tab → **Create backup (.zip)** → **Download backup**.
+2. Move the zip to the other computer (upload to your Dropbox/Drive and download there, or any private file share).
+3. On the other PC: open the monitor (same launcher), Monitor tab → **Merge a backup into this PC** and pick the zip.
+
+The merge only **adds**: rows are matched by primary key, so chats, agents, routines and usage rows that already exist stay exactly as they are; new ones appear. Files and keys that exist are kept untouched; only missing ones are copied. Search indexes and machine-local queues are skipped and rebuilt/owned by OpenBot itself. OpenBot can stay running during export and merge.
 
 ## Privacy & safety notes
 

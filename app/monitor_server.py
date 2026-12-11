@@ -4,20 +4,29 @@
 GET  /            live dashboard (regenerated every request)
 POST /api/kill    {"pid": N}   stops a process listed on the page
 POST /api/start   {"app": label} restarts a known stopped app
+POST /api/export  {}           builds a full OpenBot backup zip (db, files, keys)
+GET  /api/export/download?file=name   downloads a created backup zip
+POST /api/import  raw zip      merges a backup into this PC, add-only
 """
 import json
 import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import urllib.parse
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__)) or os.getcwd()
 import importlib.util  # noqa: E402
 _spec = importlib.util.spec_from_file_location("openbot_watch", os.path.join(HERE, "monitor_watch.py"))
 ow = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ow)
+_spec2 = importlib.util.spec_from_file_location("backup_sync", os.path.join(HERE, "backup_sync.py"))
+bs = importlib.util.module_from_spec(_spec2)
+_spec2.loader.exec_module(bs)
 
 PORT = int(ow.CFG.get("port", 8799))
 KILLLOG = os.path.join(ow.DATA, "kill-log.jsonl")
@@ -89,6 +98,11 @@ def push_event(etype, data):
     return delivered
 
 
+EXPORTS_DIR = os.path.join(ow.DATA, "exports")
+EXPORT_LOCK = {"running": False}
+IMPORT_LOCK = {"running": False}
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="application/json"):
         self.send_response(code)
@@ -115,14 +129,34 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, html, "text/html")
         if self.path == "/api/health":
             return self._json({"ok": True})
+        if self.path.startswith("/api/export/download"):
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            name = os.path.basename((q.get("file") or [""])[0])
+            path = os.path.join(EXPORTS_DIR, name)
+            if not name.endswith(".zip") or not os.path.isfile(path):
+                return self._json({"error": "no such backup"}, 404)
+            with open(path, "rb") as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.end_headers()
+            self.wfile.write(body)
+            return
         return self._json({"error": "not found"}, 404)
 
     def do_POST(self):
+        if self.path == "/api/import":
+            return self._import()
         try:
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(n) or b"{}")
         except ValueError:
             return self._json({"ok": False, "error": "bad json"}, 400)
+
+        if self.path == "/api/export":
+            return self._export()
 
         d = ow.collect()
         allowed = {p["pid"]: p for p in d["procs"]}
@@ -204,9 +238,57 @@ class Handler(BaseHTTPRequestHandler):
 
         return self._json({"ok": False, "error": "not found"}, 404)
 
+    def _export(self):
+        if EXPORT_LOCK["running"]:
+            return self._json({"ok": False, "error": "a backup is already being created"}, 409)
+        EXPORT_LOCK["running"] = True
+        try:
+            r = bs.export_zip(EXPORTS_DIR,
+                              include_keys=bool(ow.CFG.get("export_include_keys", True)))
+        except OSError as e:
+            r = {"ok": False, "error": f"export failed: {e}"}
+        finally:
+            EXPORT_LOCK["running"] = False
+        if r.get("ok"):
+            push_event("export", {"file": r["file"], "size_mb": r["size_mb"],
+                                  "at": time.strftime("%Y-%m-%d %H:%M:%S")})
+        return self._json(r)
+
+    def _import(self):
+        if IMPORT_LOCK["running"]:
+            return self._json({"ok": False, "error": "another import is running"}, 409)
+        IMPORT_LOCK["running"] = True
+        tmp_path = ""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > bs.MAX_ENTRY_BYTES:
+                return self._json({"ok": False, "error": "backup too large"}, 413)
+            os.makedirs(EXPORTS_DIR, exist_ok=True)
+            fd, tmp_path = tempfile.mkstemp(suffix=".zip", dir=EXPORTS_DIR)
+            os.close(fd)
+            remaining = n
+            with open(tmp_path, "wb") as f:
+                while remaining > 0:
+                    chunk = self.rfile.read(min(bs.UPLOAD_CHUNK, remaining))
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    remaining -= len(chunk)
+            r = bs.import_zip(tmp_path)
+        except (OSError, ValueError, zipfile.BadZipFile) as e:
+            r = {"ok": False, "error": f"import failed: {e}"}
+        finally:
+            IMPORT_LOCK["running"] = False
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+        return self._json(r)
+
     def log_message(self, *a):
         pass
 
 
 if __name__ == "__main__":
-    HTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
