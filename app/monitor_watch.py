@@ -1066,7 +1066,7 @@ def render_inventory(d, interactive=False):
 </div>{script_tags(interactive)}</body></html>"""
 
 
-def render(d, interactive=False, routines_page=1):
+def render(d, interactive=False, routines_page=1, stopped_page=1, agents_page=1):
     # ---- header stats
     agents = sorted(d["agents"], key=lambda a: -a["tok_day"])
     tot_day = sum(a["tok_day"] for a in agents)
@@ -1154,24 +1154,42 @@ def render(d, interactive=False, routines_page=1):
     bot_rows = "".join(proc_row(p) for p in procs if p.get("agent") and not p["spends"])
     empty = '<tr><td colspan="7" class="dimtxt">None.</td></tr>'
 
+    # ---- 10-per-page pagers; links carry the section anchor so the page
+    # returns to the section instead of jumping to the page top
+    def _paginate(items, param, anchor, cur):
+        total = len(items)
+        pages = max(1, -(-total // 10))
+        page = min(max(1, int(cur or 1)), pages)
+        prev_link = (f'<a class="btn" style="text-decoration:none" '
+                     f'href="/?{param}={page - 1}{anchor}">&#8249; Prev</a>') if interactive and page > 1 else ""
+        next_link = (f'<a class="btn" style="text-decoration:none" '
+                     f'href="/?{param}={page + 1}{anchor}">Next &#8250;</a>') if interactive and page < pages else ""
+        return items[(page - 1) * 10: page * 10], page, pages, prev_link, next_link
+
     # ---- recently stopped + retryable apps
     stopped = list(d["hist"].get("stopped", []))
     hist_apps = {s["app"] for s in stopped}
     running_apps = {p["app"] for p in procs}
-    stopped_rows = "".join(
+    stopped_row_list = [
         f'<tr><td><span class="nm">{esc(s["app"])}</span><div class="path">{esc(s.get("command", ""))[:90]}</div></td>'
         f'<td class="num">{s["pid"]}</td><td class="num">{fmt_ts(s.get("started_epoch"))}</td>'
         f'<td class="num">{fmt_ts(s.get("stopped_at"))}</td><td>{act_start(s["app"], interactive)}</td></tr>'
-        for s in stopped)
+        for s in stopped]
     for label in APPS:
         if label in hist_apps or label in running_apps:
             continue
-        stopped_rows += (f'<tr><td><span class="nm dimtxt">{esc(label)}</span>'
-                         f'<div class="path">not seen running since tracking began</div></td>'
-                         f'<td class="num dimtxt">—</td><td class="num dimtxt">—</td>'
-                         f'<td class="num dimtxt">—</td><td>{act_start(label, interactive)}</td></tr>')
-    if not stopped_rows:
-        stopped_rows = '<tr><td colspan="5" class="dimtxt">Nothing stopped yet.</td></tr>'
+        stopped_row_list.append(
+            f'<tr><td><span class="nm dimtxt">{esc(label)}</span>'
+            f'<div class="path">not seen running since tracking began</div></td>'
+            f'<td class="num dimtxt">—</td><td class="num dimtxt">—</td>'
+            f'<td class="num dimtxt">—</td><td>{act_start(label, interactive)}</td></tr>')
+    stopped_rows, spage, spages, s_prev, s_next = _paginate(
+        stopped_row_list, "stopped_page", "#stopped", stopped_page)
+    stopped_rows = "".join(stopped_rows) if stopped_rows \
+        else '<tr><td colspan="5" class="dimtxt">Nothing stopped yet.</td></tr>'
+
+    agents_slice, apage, apages, a_prev, a_next = _paginate(
+        agents, "agents_page", "#agents", agents_page)
 
     # ---- agents table
     def agent_row(a):
@@ -1200,18 +1218,11 @@ def render(d, interactive=False, routines_page=1):
                 f'<td><span class="dimtxt">{iso_local(a["last"], "%m-%d %H:%M")} · {esc(rel(a["last"]))}</span></td>'
                 f'<td>{badge(state, sk)}</td></tr>')
 
-    agent_rows = "".join(agent_row(a) for a in agents)
+    agent_rows = "".join(agent_row(a) for a in agents_slice)
 
-    # ---- routines: 10 per page with prev/next
-    per_page = 10
     total_routines = len(d["routines"])
-    pages = max(1, -(-total_routines // per_page))
-    page = min(max(1, int(routines_page or 1)), pages)
-    routines_slice = d["routines"][(page - 1) * per_page: page * per_page]
-    prev_link = (f'<a class="btn" style="text-decoration:none" '
-                 f'href="/?routines_page={page - 1}">&#8249; Prev</a>') if interactive and page > 1 else ""
-    next_link = (f'<a class="btn" style="text-decoration:none" '
-                 f'href="/?routines_page={page + 1}">Next &#8250;</a>') if interactive and page < pages else ""
+    routines_slice, page, pages, prev_link, next_link = _paginate(
+        d["routines"], "routines_page", "#routines", routines_page)
 
     # ---- routines
     routine_rows = "".join(
@@ -1317,15 +1328,17 @@ def render(d, interactive=False, routines_page=1):
 <div class="grouphead">Agent bots running now</div>
 <table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Uptime</th><th class="num">CPU</th><th>Port</th><th>Action</th></tr></thead>
 <tbody>{bot_rows or empty}</tbody></table></div></section>
-<section><h2><span class="hicon r">⏹</span> Recently stopped <span class="count">{len(d['hist'].get('stopped', []))} kept</span></h2>
+<section id="stopped"><h2><span class="hicon r">⏹</span> Recently stopped <span class="count">{len(stopped_row_list)} tracked · page {spage} of {spages}</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>App</th><th class="num">PID</th><th class="num">Started</th><th class="num">Stopped</th><th>Action</th></tr></thead>
-<tbody>{stopped_rows}</tbody></table></div></section>
-<section><h2><span class="hicon a">◍</span> OpenBot agents <span class="count">{len(agents)} · sorted by 24h tokens</span></h2>
+<tbody>{stopped_rows}</tbody></table>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{s_prev}<span class="dimtxt" style="font-size:12px">10 per page</span>{s_next}</div></div></section>
+<section id="agents"><h2><span class="hicon a">◍</span> OpenBot agents <span class="count">{len(agents)} · sorted by 24h tokens · page {apage} of {apages}</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>Agent</th><th>Model</th><th style="text-align:right">24h tokens</th><th style="text-align:right">Last hour</th><th style="text-align:right">Turns 24h</th><th>Last active</th><th>State</th></tr></thead>
-<tbody>{agent_rows}</tbody></table></div></section>
-<section><h2><span class="hicon r">⏱</span> Active routines <span class="count">{total_routines} scheduled · page {page} of {pages}</span></h2>
+<tbody>{agent_rows}</tbody></table>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 18px 12px">{a_prev}<span class="dimtxt" style="font-size:12px">10 per page</span>{a_next}</div></div></section>
+<section id="routines"><h2><span class="hicon r">⏱</span> Active routines <span class="count">{total_routines} scheduled · page {page} of {pages}</span></h2>
 <div class="sec-scroll">
 <table><thead><tr><th>Routine</th><th>Agent</th><th>Schedule</th><th>Next run</th><th>Last status</th></tr></thead>
 <tbody>{routine_rows}</tbody></table>

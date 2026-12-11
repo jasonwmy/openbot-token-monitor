@@ -118,12 +118,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.split("?")[0] in ("/", "/index.html"):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            try:
-                routines_page = int((qs.get("routines_page") or [1])[0])
-            except ValueError:
-                routines_page = 1
+
+            def _page(name):
+                try:
+                    return int((qs.get(name) or [1])[0])
+                except ValueError:
+                    return 1
             d = ow.collect()
-            html = ow.render(d, interactive=True, routines_page=routines_page).encode()
+            html = ow.render(d, interactive=True, routines_page=_page("routines_page"),
+                             stopped_page=_page("stopped_page"),
+                             agents_page=_page("agents_page")).encode()
             return self._send(200, html, "text/html")
         if self.path == "/files":
             d = ow.collect()
