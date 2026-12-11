@@ -626,7 +626,7 @@ function act(kind, target, label){
 }
 const PG = {};
 function pgShow(id){
-  const rows = document.querySelectorAll('#' + id + ' tr');
+  const rows = document.querySelectorAll('#' + id + ' > tr');
   const per = 10, pages = Math.max(1, Math.ceil(rows.length / per));
   PG[id] = Math.min(Math.max(1, PG[id] || 1), pages);
   rows.forEach((tr, i) => { tr.style.display = (Math.floor(i / per) + 1) === PG[id] ? '' : 'none'; });
@@ -849,7 +849,7 @@ def render_files(d, interactive=False, search=""):
                   f'<input type="search" id="fileq" value="{esc(search)}" '
                   f'placeholder="Search file names across watched folders — results appear as you type…" '
                   f'style="flex:1;padding:9px 14px;border-radius:9px;border:1px solid #28303f;'
-                  f'background:#0d1119;color:#e8edf4;font-size:13.5px">')
+                  f'background:#0d1119;color:#e8edf4;font-size:13.5px"></div>')
 
 
     def rows_for(path, depth):
